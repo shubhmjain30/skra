@@ -17,10 +17,11 @@ fi
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "==> Building Skra (release)..."
-swift build -c release
+echo "==> Building Skra (release, Apple Silicon and Intel)..."
+BUILD_FLAGS=(-c release --arch arm64 --arch x86_64)
+swift build "${BUILD_FLAGS[@]}"
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
 BINARY_PATH="$BIN_DIR/Skra"
 
 if [[ ! -x "$BINARY_PATH" ]]; then
