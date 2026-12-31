@@ -263,6 +263,12 @@ public final class SQLiteStore: @unchecked Sendable {
                 r.dark_page_override
             FROM documents d
             LEFT JOIN reading_state r ON r.fingerprint = d.fingerprint
+            WHERE NOT EXISTS (
+                SELECT 1 FROM documents newer
+                WHERE newer.last_path = d.last_path
+                  AND (newer.last_opened_at > d.last_opened_at
+                       OR (newer.last_opened_at = d.last_opened_at AND newer.fingerprint < d.fingerprint))
+            )
             ORDER BY d.last_opened_at DESC, d.fingerprint ASC
             """
             let sql = trimmedQuery == nil ? "\(baseSQL)\nLIMIT ?1;" : "\(baseSQL);"

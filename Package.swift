@@ -30,6 +30,10 @@ let package = Package(
         .testTarget(
             name: "SkraCoreTests",
             dependencies: ["SkraCore"]
+        ),
+        .testTarget(
+            name: "SkraTests",
+            dependencies: ["Skra", "SkraCore"]
         )
     ],
     swiftLanguageModes: [.v6]

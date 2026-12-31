@@ -171,10 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 colorThemeEngine: colorThemeEngine,
                 pageImageScanner: pageImageScanner,
                 marginCropEngine: marginCropEngine,
-                preferences: preferences,
-                isFingerprintOpen: { [weak self] fp in
-                    self?.isFingerprintOpen(fp) ?? false
-                }
+                preferences: preferences
             )
 
             controller.isFingerprintInUseByOtherController = { [weak self] fp, excluding in

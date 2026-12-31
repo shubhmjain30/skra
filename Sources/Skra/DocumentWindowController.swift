@@ -53,6 +53,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var searchSessionOrigin: NavigationLocation?
     private var hasLoadedAnnotations: Bool = false
 
+
     private var originalCropBoxes: [Int: CGRect] = [:]
     private var detectedDarkPageCache: [Int: Bool] = [:]
     private var activeTrackedMenus = Set<ObjectIdentifier>()
@@ -81,8 +82,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         colorThemeEngine: ColorThemeEngine,
         pageImageScanner: PageImageScanner,
         marginCropEngine: MarginCropEngine,
-        preferences: AppPreferences,
-        isFingerprintOpen: ((String) -> Bool)? = nil
+        preferences: AppPreferences
     ) throws {
         let standardizedURL = fileURL.standardizedFileURL
         let computedFingerprint = try FileFingerprint.compute(for: standardizedURL)
@@ -105,7 +105,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 restoredState = stateByFP
                 foundSavedState = true
             }
-        } else if let fallbackDoc = try? store.document(byPath: standardizedURL.path) {
+        } else if let fallbackDoc = try? store.document(byPath: standardizedURL.path),
+                  fallbackDoc.isLikelyEarlierVersion(
+                      ofTitle: resolvedTitle,
+                      pageCount: loadedDocument.pageCount
+                  )
+        {
             migratedFromFingerprint = fallbackDoc.fingerprint
             if let fallbackState = try? store.readingState(fingerprint: fallbackDoc.fingerprint) {
                 restoredState = Self.migratedReadingState(
@@ -154,16 +159,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         )
         do {
             if let oldFingerprint = migratedFromFingerprint, oldFingerprint != computedFingerprint {
-                let deleteOld = !(isFingerprintOpen?(oldFingerprint) ?? false)
+                // Keep the old record: the original file may have been moved, not replaced.
                 try store.migrateDocumentFingerprint(
                     from: oldFingerprint,
                     to: record,
                     state: initialState,
-                    deleteOldIfUnused: deleteOld
+                    deleteOldIfUnused: false
                 )
-                if deleteOld {
-                    pageImageScanner.clearCache(forDocumentKey: oldFingerprint)
-                }
             } else {
                 try store.upsertDocument(record)
                 try store.saveReadingState(initialState)
