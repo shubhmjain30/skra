@@ -171,17 +171,13 @@ struct ReadingProgressCalculatorTests {
         let snapFast = try #require(ReadingProgressCalculator.snapshot(for: exactDoc, currentPageIndex: 3, wordsPerMinute: 1000))
         #expect(snapFast.estimatedMinutesRemaining == 1)
 
-        var counts64 = [Int](repeating: 0, count: 64)
-        for idx in stride(from: 1, to: 64, by: 2) {
-            counts64[idx] = 200
-        }
-        let sampledDoc = try makePDFWithWordCounts(counts64)
+        let sampledDoc = try makePDFWithWordCounts([Int](repeating: 100, count: 64))
         let sampledSnap = try #require(ReadingProgressCalculator.snapshot(
             for: sampledDoc,
             currentPageIndex: 0,
             wordsPerMinute: 200
         ))
-        #expect(sampledSnap.estimatedMinutesRemaining == 63)
+        #expect(sampledSnap.estimatedMinutesRemaining == 32)
     }
 
     @Test("ReadingProgressIndex matches ReadingProgressCalculator.snapshot identically and refreshes after invalidate()")

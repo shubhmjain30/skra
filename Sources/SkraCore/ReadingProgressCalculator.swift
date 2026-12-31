@@ -134,11 +134,10 @@ public enum ReadingProgressCalculator {
             }
             remainingWords = Double(totalWords)
         } else {
+            // Sample the same pages wherever the reader is, so counts stay cached between page turns.
             var sampledWordSum = 0
-            let startPage = currentPageIndex + 1
             for i in 0..<maxWordSamplePages {
-                let idx = startPage + (i * (remainingPages - 1)) / (maxWordSamplePages - 1)
-                sampledWordSum += wordCountForPage(idx)
+                sampledWordSum += wordCountForPage((i * (totalPages - 1)) / (maxWordSamplePages - 1))
             }
             remainingWords =
                 Double(sampledWordSum)
