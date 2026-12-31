@@ -10,6 +10,10 @@ let package = Package(
         .library(
             name: "SkraCore",
             targets: ["SkraCore"]
+        ),
+        .executable(
+            name: "Skra",
+            targets: ["Skra"]
         )
     ],
     targets: [
@@ -18,6 +22,10 @@ let package = Package(
             linkerSettings: [
                 .linkedLibrary("sqlite3")
             ]
+        ),
+        .executableTarget(
+            name: "Skra",
+            dependencies: ["SkraCore"]
         ),
         .testTarget(
             name: "SkraCoreTests",
