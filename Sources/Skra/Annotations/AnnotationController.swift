@@ -37,7 +37,6 @@ final class AnnotationController: NSObject {
         model.onLookUp = { [weak self] in self?.lookUpSelection() }
 
         selectionBar.isHidden = true
-        container.addSubview(selectionBar)
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(selectionChanged(_:)),
@@ -369,6 +368,8 @@ final class AnnotationController: NSObject {
             width: size.width,
             height: size.height
         )
+        // Added here, not at setup, so it always ends up in front of the page.
+        container.addSubview(selectionBar)
         selectionBar.isHidden = false
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 @testable import Skra
 import SkraCore
+import SwiftUI
 import Testing
 
 extension AppTests {
@@ -100,6 +101,29 @@ extension AppTests {
         #expect(controller.saveDocument())
         let saved = PDFAnnotationExtractor.extract(from: try #require(PDFDocument(url: fixture.fileURL)))
         #expect(saved.map(\.typeLabel) == ["Diagram"])
+        controller.close()
+    }
+
+    @Test("Selecting text shows the bar in front of the page, and marking the text hides it")
+    func selectionBarIsClickable() async throws {
+        let fixture = try DocumentFixture(pages: ["some words to select"])
+        let controller = try await fixture.openOnScreen()
+        let view = try pdfView(of: controller)
+        let content = try #require(controller.window?.contentView)
+        func bar() -> NSView? {
+            allSubviews(of: content).first { $0 is NSHostingView<SelectionBarView> && !$0.isHidden }
+        }
+
+        try select("words", in: view)
+        for _ in 0..<40 where bar() == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let shown = try #require(bar())
+        let center = shown.convert(NSPoint(x: shown.bounds.midX, y: shown.bounds.midY), to: content.superview)
+        #expect(content.hitTest(center)?.isDescendant(of: shown) == true)
+
+        controller.annotations.markUpSelection(.underline)
+        #expect(bar() == nil)
         controller.close()
     }
 }
