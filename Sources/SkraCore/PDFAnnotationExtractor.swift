@@ -9,6 +9,10 @@ public struct ExtractedAnnotationItem: Equatable, Identifiable, Sendable {
     public let excerpt: String
     public let bounds: CGRect
     public let colorRGBA: RGBAColor?
+    /// The marked text, for highlights, underlines and strikethroughs.
+    public let coveredText: String
+    /// Position in the page's `annotations` array.
+    public let annotationIndex: Int
 
     public init(
         id: String,
@@ -16,8 +20,12 @@ public struct ExtractedAnnotationItem: Equatable, Identifiable, Sendable {
         subtype: String,
         excerpt: String,
         bounds: CGRect,
-        colorRGBA: RGBAColor? = nil
+        colorRGBA: RGBAColor? = nil,
+        coveredText: String = "",
+        annotationIndex: Int = 0
     ) {
+        self.coveredText = coveredText
+        self.annotationIndex = annotationIndex
         self.id = id
         self.pageIndex = pageIndex
         self.subtype = subtype
@@ -61,17 +69,10 @@ public enum PDFAnnotationExtractor {
 
                 let contents = (annotation.contents ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                let excerpt: String
-                if !contents.isEmpty {
-                    excerpt = contents
-                } else if markupTypes.contains(rawType),
-                          case let covered = coveredText(of: annotation, bounds: safeBounds, on: page),
-                          !covered.isEmpty
-                {
-                    excerpt = covered
-                } else {
-                    excerpt = ""
-                }
+                let covered = markupTypes.contains(rawType)
+                    ? coveredText(of: annotation, bounds: safeBounds, on: page)
+                    : ""
+                let excerpt = contents.isEmpty ? covered : contents
 
                 let colorRGBA = extractSRGBColor(from: annotation, colorSpace: srgbSpace)
 
@@ -82,7 +83,9 @@ public enum PDFAnnotationExtractor {
                         subtype: rawType,
                         excerpt: excerpt,
                         bounds: safeBounds,
-                        colorRGBA: colorRGBA
+                        colorRGBA: colorRGBA,
+                        coveredText: covered,
+                        annotationIndex: annotIndex
                     )
                 )
             }

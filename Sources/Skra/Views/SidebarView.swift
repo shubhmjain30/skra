@@ -140,6 +140,8 @@ final class SidebarViewModel: ObservableObject {
         }
     }
     @Published var annotations: [ExtractedAnnotationItem] = []
+    @Published var annotationQuery: String = ""
+    @Published var annotationColor: HighlightColor?
     @Published var thumbnails: [Int: NSImage] = [:]
     @Published private(set) var thumbnailGeneration: UInt64 = 0
 
@@ -178,6 +180,8 @@ final class SidebarViewModel: ObservableObject {
     var onDeleteBookmark: ((Int64) -> Void)?
     var onCancelBookmarkEdit: (() -> Void)?
     var onSelectAnnotation: ((ExtractedAnnotationItem) -> Void)?
+    var onEditAnnotationNote: ((ExtractedAnnotationItem) -> Void)?
+    var onDeleteAnnotation: ((ExtractedAnnotationItem) -> Void)?
     var onSelectSearchMatch: ((Int) -> Void)?
 
     init(
@@ -198,6 +202,20 @@ final class SidebarViewModel: ObservableObject {
         self.preservePhotos = preservePhotos
         self.colorThemeEngine = colorThemeEngine
         self.pageImageScanner = pageImageScanner
+    }
+
+    var filteredAnnotations: [ExtractedAnnotationItem] {
+        let query = annotationQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return annotations.filter { item in
+            if let annotationColor,
+               item.colorRGBA.map(HighlightColor.nearest) != annotationColor
+            {
+                return false
+            }
+            return query.isEmpty
+                || item.excerpt.localizedCaseInsensitiveContains(query)
+                || item.coveredText.localizedCaseInsensitiveContains(query)
+        }
     }
 
     var activeOutlineItemID: String? {
@@ -689,12 +707,37 @@ struct SidebarView: View {
             emptyState(
                 symbol: "note.text",
                 title: "No Annotations",
-                subtitle: "Existing PDF highlights and notes appear here."
+                subtitle: "Select text to highlight it or add a note."
             )
         } else {
+            HStack(spacing: 6) {
+                TextField("Filter annotations", text: $viewModel.annotationQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                Picker("Color", selection: $viewModel.annotationColor) {
+                    Text("All").tag(HighlightColor?.none)
+                    ForEach(HighlightColor.allCases) { color in
+                        Text(color.rawValue.capitalized).tag(HighlightColor?.some(color))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("Filter by color")
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            Divider()
+            if viewModel.filteredAnnotations.isEmpty {
+                emptyState(
+                    symbol: "line.3.horizontal.decrease.circle",
+                    title: "No Matches",
+                    subtitle: "No annotations match this filter."
+                )
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(viewModel.annotations) { item in
+                    ForEach(viewModel.filteredAnnotations) { item in
                         Button {
                             viewModel.onSelectAnnotation?(item)
                         } label: {
@@ -710,6 +753,15 @@ struct SidebarView: View {
                                     Text("Page \(item.pageIndex + 1)")
                                         .font(.system(size: 10.5).monospacedDigit())
                                         .foregroundStyle(.secondary)
+                                }
+
+                                if !item.coveredText.isEmpty && item.coveredText != item.excerpt {
+                                    Text(item.coveredText)
+                                        .font(.system(size: 11.5))
+                                        .italic()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
                                 }
 
                                 if !item.excerpt.isEmpty {
@@ -729,6 +781,10 @@ struct SidebarView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Edit Note…") { viewModel.onEditAnnotationNote?(item) }
+                            Button("Delete", role: .destructive) { viewModel.onDeleteAnnotation?(item) }
+                        }
                     }
                 }
                 .padding(.horizontal, 8)

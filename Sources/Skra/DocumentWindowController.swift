@@ -549,6 +549,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             )
             self.restoreFocusToPDFView()
         }
+        sidebarModel.onEditAnnotationNote = { [weak self] item in
+            self?.annotations.editNote(of: item)
+        }
+        sidebarModel.onDeleteAnnotation = { [weak self] item in
+            self?.annotations.delete(item)
+        }
         sidebarModel.onSelectSearchMatch = { [weak self] matchIndex in
             guard let self else { return }
             self.jumpToSearchMatch(at: matchIndex, recordHistory: true)

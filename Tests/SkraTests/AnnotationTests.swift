@@ -46,4 +46,31 @@ extension AppTests {
         #expect(!controller.hasUnsavedEdits)
         controller.close()
     }
+
+    @Test("The sidebar filters by text and color, and deleting there removes the right annotation")
+    func sidebarFilterAndDelete() async throws {
+        let fixture = try DocumentFixture(pages: ["alpha beta gamma"])
+        let controller = try await fixture.openOnScreen()
+        let view = try pdfView(of: controller)
+        let sidebar = controller.sidebarModel
+        controller.showSidebar(tab: .annotations)
+
+        try select("alpha", in: view)
+        controller.annotations.markUpSelection(.highlight(.yellow))
+        try select("gamma", in: view)
+        controller.annotations.markUpSelection(.highlight(.blue))
+        #expect(sidebar.filteredAnnotations.map(\.excerpt) == ["alpha", "gamma"])
+
+        sidebar.annotationColor = .blue
+        #expect(sidebar.filteredAnnotations.map(\.excerpt) == ["gamma"])
+        sidebar.annotationColor = nil
+        sidebar.annotationQuery = "ALPH"
+        let alpha = try #require(sidebar.filteredAnnotations.first)
+        #expect(alpha.excerpt == "alpha")
+
+        controller.annotations.delete(alpha)
+        sidebar.annotationQuery = ""
+        #expect(sidebar.annotations.map(\.excerpt) == ["gamma"])
+        controller.close()
+    }
 }

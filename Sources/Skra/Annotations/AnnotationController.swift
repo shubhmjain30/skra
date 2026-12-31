@@ -81,6 +81,32 @@ final class AnnotationController: NSObject {
         add([(page, AnnotationFactory.note(text, at: point, on: page))], actionName: "Add Note")
     }
 
+    func editNote(of item: ExtractedAnnotationItem) {
+        guard canAnnotate(), let (page, annotation) = placement(of: item),
+              let text = askForNote(title: "Edit Note", initialText: annotation.contents ?? "")
+        else { return }
+        setNote(text, of: annotation, on: page)
+    }
+
+    func delete(_ item: ExtractedAnnotationItem) {
+        guard canAnnotate(), let placement = placement(of: item) else { return }
+        remove([placement], actionName: "Delete \(item.typeLabel)")
+    }
+
+    private func placement(of item: ExtractedAnnotationItem) -> Placement? {
+        guard let page = pdfView.document?.page(at: item.pageIndex),
+              page.annotations.indices.contains(item.annotationIndex)
+        else { return nil }
+        return (page, page.annotations[item.annotationIndex])
+    }
+
+    private func setNote(_ text: String?, of annotation: PDFAnnotation, on page: PDFPage) {
+        let previous = annotation.contents
+        annotation.contents = text
+        registerUndo("Edit Note") { $0.setNote(previous, of: annotation, on: page) }
+        changed([page])
+    }
+
     private func lookUpSelection() {
         guard let selection = userSelection, let page = selection.pages.first,
               let text = selection.attributedString
