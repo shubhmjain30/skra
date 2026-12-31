@@ -26,6 +26,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BINARY_PATH" "$MACOS_DIR/Skra"
 chmod +x "$MACOS_DIR/Skra"
+cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
@@ -40,6 +41,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>Skra</string>
     <key>CFBundleExecutable</key>
     <string>Skra</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>dev.skra.Skra</string>
     <key>CFBundleInfoDictionaryVersion</key>
