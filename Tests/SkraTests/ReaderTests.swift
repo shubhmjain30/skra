@@ -31,4 +31,40 @@ extension AppTests {
         #expect(page.bounds(for: .cropBox) == original)
         controller.close()
     }
+
+    @Test("After unlocking a password-protected PDF, search, thumbnails and the saved position work")
+    func unlockedDocument() async throws {
+        let fixture = try DocumentFixture(
+            pages: ["alpha", "beta", "secret gamma"],
+            options: [kCGPDFContextUserPassword: "pw", kCGPDFContextOwnerPassword: "owner"]
+        )
+        let fingerprint = try fixture.open().fingerprint
+        try fixture.store.saveReadingState(ReadingState(fingerprint: fingerprint, pageIndex: 2, pointY: 792))
+
+        let controller = try await fixture.openOnScreen()
+        controller.flushReadingStateSync()
+        #expect(controller.readingState.pageIndex == 2)
+        #expect(!controller.saveDocument())
+
+        #expect(try pdfView(of: controller).document?.unlock(withPassword: "pw") == true)
+        try await Task.sleep(for: .milliseconds(200))
+        controller.flushReadingStateSync()
+        #expect(controller.readingState.pageIndex == 2)
+
+        controller.openSearchBar()
+        controller.searchModel.queryText = "gamma"
+        controller.searchModel.onQueryChanged?()
+        #expect(try await eventually { controller.hasSearchMatches })
+
+        await controller.sidebarModel.loadThumbnail(for: 2)
+        let thumbnail = try #require(controller.sidebarModel.thumbnails[2]?.tiffRepresentation)
+        let pixels = try #require(NSBitmapImageRep(data: thumbnail))
+        let hasInk = (0..<pixels.pixelsWide).contains { x in
+            (0..<pixels.pixelsHigh).contains { y in
+                (pixels.colorAt(x: x, y: y)?.brightnessComponent ?? 1) < 0.8
+            }
+        }
+        #expect(hasInk)
+        controller.close()
+    }
 }

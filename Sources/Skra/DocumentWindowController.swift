@@ -29,7 +29,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private let splitView: NSSplitView
     private let sidebarContainerView: NSView
-    private let sidebarModel: SidebarViewModel
+    let sidebarModel: SidebarViewModel
     private let sidebarHostingView: NSHostingView<SidebarView>
     private let readerContainerView: HoverTrackingContainerView
 
@@ -37,7 +37,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private let topBarHostingView: VisibilityHitHostingView<TopOverlayBarView>
     private let bottomBarHostingView: VisibilityHitHostingView<BottomProgressBarView>
 
-    private let searchModel: SearchBarModel
+    let searchModel: SearchBarModel
     private let searchBarHostingView: VisibilityHitHostingView<SearchBarView>
     private var searchBarTopConstraint: NSLayoutConstraint?
 
@@ -572,7 +572,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             firstPageIsCover: readingState.firstPageIsCover
         )
 
-        if readingState.marginCropEnabled {
+        if readingState.marginCropEnabled, !pdfDocument.isLocked {
             applyMarginCropInMemory(enabled: true)
         }
 
@@ -1085,6 +1085,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         let existingPageTexts = cachedPageTexts
         let textGeneration = pageTextsGeneration
         let documentURL = fileURL
+        let unlockedCopy = existingPageTexts == nil ? makeUnlockedCopy() : nil
 
         searchModel.isSearching = true
         searchModel.errorMessage = nil
@@ -1104,7 +1105,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                         guard !Task.isCancelled else {
                             return .success(([], SearchResult(matches: [], isTruncated: false, wasCancelled: true)))
                         }
-                        guard let readOnlyDocument = PDFDocument(url: documentURL) else {
+                        guard let readOnlyDocument = unlockedCopy?.document
+                            ?? PDFDocument(url: documentURL)
+                        else {
                             throw SkraError.invalidPDF(path: documentURL.path)
                         }
                         guard let extracted = DocumentSearchEngine.extractPageTexts(
@@ -1663,6 +1666,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private func reloadDocumentMetadata(reloadThumbnailDocument: Bool) {
         outlineItems = PDFOutlineExtractor.extract(from: pdfDocument)
+        sidebarModel.unlockedCopy = makeUnlockedCopy()
         sidebarModel.pageCount = pdfDocument.pageCount
         sidebarModel.outlineItems = outlineItems
         if reloadThumbnailDocument {
@@ -1762,13 +1766,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
 
         let url = fileURL
+        let unlockedCopy = makeUnlockedCopy()
+        let trimmedPages = originalCropBoxes
         let engine = marginCropEngine
         let skipCoverPage = readingState.firstPageIsCover && pdfDocument.pageCount > 2
         marginCropTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<MarginCropPlan, Error> in
                 Result {
-                    guard let document = PDFDocument(url: url) else {
+                    guard let document = unlockedCopy?.document ?? PDFDocument(url: url) else {
                         throw SkraError.invalidPDF(path: url.path)
+                    }
+                    if unlockedCopy != nil {
+                        engine.restoreOriginalCropBoxes(trimmedPages, on: document)
                     }
                     return try engine.computeCropPlan(for: document, skipCoverPage: skipCoverPage)
                 }
@@ -1936,6 +1945,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     @discardableResult
     func saveDocument() -> Bool {
+        guard !pdfDocument.isLocked else {
+            NSSound.beep()
+            return false
+        }
         commitFieldEditing()
         followRenamedFile()
 
@@ -2192,7 +2205,40 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             object: nil
         )
 
+        center.addObserver(
+            self,
+            selector: #selector(handleDocumentUnlocked(_:)),
+            name: .PDFDocumentDidUnlock,
+            object: pdfDocument
+        )
+
         attachScrollClipObserverIfNeeded()
+    }
+
+    /// Everything read from the document while it was locked was empty, so load it again.
+    @objc private func handleDocumentUnlocked(_ notification: Notification) {
+        cachedPageTexts = nil
+        pageTextsGeneration &+= 1
+        progressIndex.invalidate()
+        detectedDarkPageCache.removeAll()
+        reloadDocumentMetadata(reloadThumbnailDocument: true)
+        if readingState.marginCropEnabled {
+            applyMarginCropInMemory(enabled: true)
+        }
+        hasCompletedInitialRestore = false
+        scheduleInitialScrollRestore()
+        if searchModel.isVisible {
+            scheduleSearch()
+        }
+    }
+
+    private func makeUnlockedCopy() -> BackgroundDocument? {
+        guard pdfDocument.isEncrypted, !pdfDocument.isLocked,
+              let copy = pdfDocument.copy() as? PDFDocument
+        else {
+            return nil
+        }
+        return BackgroundDocument(document: copy)
     }
 
     private func attachScrollClipObserverIfNeeded() {
@@ -2259,7 +2305,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         saveDebounceTask?.cancel()
         saveDebounceTask = nil
 
-        if !isRestoringState, let captured = pdfView.captureTopLeftScrollPosition() {
+        if !isRestoringState, !pdfDocument.isLocked, let captured = pdfView.captureTopLeftScrollPosition() {
             readingState.pageIndex = captured.pageIndex
             readingState.pointX = captured.pointX
             readingState.pointY = captured.pointY

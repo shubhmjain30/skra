@@ -37,6 +37,12 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     static let readingTabs: [SidebarTab] = [.contents, .thumbnails, .bookmarks, .annotations]
 }
 
+/// A copy of the open document handed to one background task. PDFKit copies stay unlocked, unlike
+/// a password-protected file opened again from disk.
+struct BackgroundDocument: @unchecked Sendable {
+    let document: PDFDocument
+}
+
 actor SidebarThumbnailRenderer {
     private let ciContext = CIContext(options: nil)
     private var cachedURL: URL?
@@ -65,6 +71,7 @@ actor SidebarThumbnailRenderer {
 
     func renderThumbnail(
         fileURL: URL,
+        unlockedCopy: BackgroundDocument?,
         documentGeneration: UInt64,
         documentKey: String,
         pageIndex: Int,
@@ -77,7 +84,8 @@ actor SidebarThumbnailRenderer {
         pageImageScanner: PageImageScanner
     ) -> CGImage? {
         guard !Task.isCancelled else { return nil }
-        guard let document = document(for: fileURL, generation: documentGeneration),
+        guard let document = unlockedCopy?.document
+                ?? document(for: fileURL, generation: documentGeneration),
               pageIndex >= 0,
               pageIndex < document.pageCount,
               let page = document.page(at: pageIndex)
@@ -148,6 +156,8 @@ final class SidebarViewModel: ObservableObject {
     @Published var editingBookmarkDraft: String = ""
 
     var fileURL: URL
+    /// Set for password-protected documents once they are unlocked.
+    var unlockedCopy: BackgroundDocument?
     private let colorThemeEngine: ColorThemeEngine
     private let pageImageScanner: PageImageScanner
     private let thumbnailRenderer = SidebarThumbnailRenderer()
@@ -260,6 +270,7 @@ final class SidebarViewModel: ObservableObject {
 
         let cgImage = await renderer.renderThumbnail(
             fileURL: url,
+            unlockedCopy: unlockedCopy,
             documentGeneration: docGeneration,
             documentKey: docKey,
             pageIndex: pageIndex,
