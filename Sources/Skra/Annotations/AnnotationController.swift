@@ -12,6 +12,8 @@ final class AnnotationController: NSObject {
     private var selectionBarTask: Task<Void, Never>?
     private var regionPicker: RegionPickerView?
 
+    static let signatureURL = URL.applicationSupportDirectory.appending(path: "Skra/signature.json")
+
     /// Called after any change to the document's annotations.
     var onChange: (() -> Void)?
     var onStatus: ((String) -> Void)?
@@ -143,6 +145,36 @@ final class AnnotationController: NSObject {
     func addDiagram(_ rect: CGRect, on page: PDFPage) {
         guard canAnnotate() else { return }
         add([(page, AnnotationFactory.diagram(in: rect))], actionName: "Add Diagram")
+    }
+
+    /// Lets the user drag out where the saved signature goes, asking them to draw one first if needed.
+    func placeSignature() {
+        guard canAnnotate(),
+              let signature = Signature.load(from: Self.signatureURL) ?? drawSignature()
+        else { return }
+        pickRegion(hint: "Drag where the signature should go") { [weak self] page, rect in
+            self?.add([(page, signature.annotation(in: rect))], actionName: "Add Signature")
+        }
+    }
+
+    @discardableResult
+    func drawSignature() -> Signature? {
+        let pad = SignaturePadView(frame: NSRect(x: 0, y: 0, width: 420, height: 150))
+        let alert = NSAlert()
+        alert.messageText = "Draw Your Signature"
+        alert.informativeText = "It is stored only on this Mac and replaces any earlier one."
+        alert.accessoryView = pad
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard NSAlert.present(alert) == .alertFirstButtonReturn,
+              let signature = Signature(strokes: pad.strokes)
+        else { return nil }
+        do {
+            try signature.save(to: Self.signatureURL)
+        } catch {
+            NSAlert.presentWarning(title: "Could Not Save Signature", message: error.localizedDescription)
+        }
+        return signature
     }
 
     private func pickRegion(hint: String, then use: @escaping (PDFPage, CGRect) -> Void) {

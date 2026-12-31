@@ -1482,6 +1482,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .snipRegion:
             annotations.snip()
             return false
+        case .placeSignature:
+            annotations.placeSignature()
+            return false
+        case .drawSignature:
+            annotations.drawSignature()
+            return false
         case .saveDocument:
             saveDocument()
             return true

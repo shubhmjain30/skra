@@ -57,6 +57,8 @@ struct CommandPaletteEngineTests {
             (.highlightSelection, "Highlight Selection", "⌃⌘H", "⌃⌘H"),
             (.addNote, "Add Note…", "⌃⌘N", "⌃⌘N"),
             (.snipRegion, "Snip Diagram…", "⌃⌘S", "⌃⌘S"),
+            (.placeSignature, "Place Signature…", nil, nil),
+            (.drawSignature, "Draw New Signature…", nil, nil),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),
             (.openContinueReading, "Continue Reading", "⇧⌘O", "⇧⌘O"),

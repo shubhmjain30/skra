@@ -426,6 +426,10 @@ public enum CommandPaletteEngine {
             return ("Add Note…", "⌃⌘N", ["annotate", "comment", "sticky"])
         case .snipRegion:
             return ("Snip Diagram…", "⌃⌘S", ["annotate", "image", "crop", "copy"])
+        case .placeSignature:
+            return ("Place Signature…", nil, ["sign", "annotate"])
+        case .drawSignature:
+            return ("Draw New Signature…", nil, ["sign", "change", "annotate"])
         case .saveDocument:
             return ("Save Document", "⌘S", ["write"])
         case .openFile:

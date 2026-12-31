@@ -806,6 +806,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ("Strikethrough", #selector(strikeSelection(_:)), ""),
             ("Add Note…", #selector(addNote(_:)), "n"),
             ("Snip Diagram…", #selector(snipRegion(_:)), "s"),
+            ("Place Signature…", #selector(placeSignature(_:)), ""),
+            ("Draw New Signature…", #selector(drawSignature(_:)), ""),
         ]
         for (title, action, key) in annotateItems {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -1019,6 +1021,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         activeDocumentController()?.annotations.snip()
     }
 
+    @objc func placeSignature(_ sender: Any?) {
+        activeDocumentController()?.annotations.placeSignature()
+    }
+
+    @objc func drawSignature(_ sender: Any?) {
+        activeDocumentController()?.annotations.drawSignature()
+    }
+
     // MARK: - NSMenuItemValidation
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -1042,6 +1052,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
              #selector(underlineSelection(_:)),
              #selector(strikeSelection(_:)),
              #selector(addNote(_:)),
+             #selector(drawSignature(_:)),
+             #selector(placeSignature(_:)),
              #selector(snipRegion(_:)),
              #selector(zoomIn(_:)),
              #selector(zoomOut(_:)),
