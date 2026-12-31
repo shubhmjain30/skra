@@ -15,6 +15,7 @@ public struct PageCacheKey: Hashable, Sendable {
 public final class PageImageScanner: @unchecked Sendable {
     public static let maxFormRecursionDepth: Int = 8
     public static let minimumImageDimensionPoints: CGFloat = 16.0
+    public static let scanCoverageFraction: CGFloat = 0.85
 
     public let maxCachedPages: Int
 
@@ -26,15 +27,33 @@ public final class PageImageScanner: @unchecked Sendable {
         self.maxCachedPages = maxCachedPages
     }
 
-    public func imageRects(on page: PDFPage, cacheKey: PageCacheKey? = nil) -> [CGRect] {
-        let cropBox = page.bounds(for: .cropBox).standardized
+    /// Image rects to leave un-inverted in Dark mode. Empty for scans, where one image is the whole
+    /// page and preserving it would leave the page white.
+    /// shortcut: scans stored as several strips still count as photos, merge adjacent rects if that comes up.
+    public func photoRects(on page: PDFPage, cacheKey: PageCacheKey? = nil) -> [CGRect] {
+        let mediaBox = page.bounds(for: .mediaBox).standardized
+        let pageArea = mediaBox.width * mediaBox.height
+        let rects = mediaBoxImageRects(on: page, cacheKey: cacheKey)
+        if rects.contains(where: { $0.width * $0.height >= pageArea * Self.scanCoverageFraction }) {
+            return []
+        }
+        return Self.filterRects(rects, intersecting: page.bounds(for: .cropBox).standardized)
+    }
 
+    public func imageRects(on page: PDFPage, cacheKey: PageCacheKey? = nil) -> [CGRect] {
+        Self.filterRects(
+            mediaBoxImageRects(on: page, cacheKey: cacheKey),
+            intersecting: page.bounds(for: .cropBox).standardized
+        )
+    }
+
+    private func mediaBoxImageRects(on page: PDFPage, cacheKey: PageCacheKey?) -> [CGRect] {
         if let key = cacheKey {
             lock.lock()
             let cached = cache[key]
             lock.unlock()
             if let mediaBoxRects = cached {
-                return Self.filterRects(mediaBoxRects, intersecting: cropBox)
+                return mediaBoxRects
             }
         }
 
@@ -53,7 +72,7 @@ public final class PageImageScanner: @unchecked Sendable {
             lock.unlock()
         }
 
-        return Self.filterRects(mediaBoxRects, intersecting: cropBox)
+        return mediaBoxRects
     }
 
     public func cachedEntryCount() -> Int {

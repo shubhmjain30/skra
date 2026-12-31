@@ -293,7 +293,7 @@ public enum PDFPageRenderer {
         if theme == .dark && !isAlreadyDark && preservePhotos {
             let scaleX = CGFloat(pixelW) / rotatedRect.width
             let scaleY = CGFloat(pixelH) / rotatedRect.height
-            let pdfRects = pageImageScanner.imageRects(on: page, cacheKey: cacheKey)
+            let pdfRects = pageImageScanner.photoRects(on: page, cacheKey: cacheKey)
             preservedRects = pdfRects.compactMap { rect in
                 let displayRect = rect.applying(geometry.transform).standardized
                 let pixelRect = CGRect(

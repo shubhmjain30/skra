@@ -240,4 +240,16 @@ struct PageImageScannerTests {
         bounded.clearCache(forDocumentKey: nil)
         #expect(bounded.cachedEntryCount() == 0)
     }
+
+    @Test("photoRects keeps photos but ignores a full-page scan, even when its margins are trimmed")
+    func photoRectsIgnoresScans() throws {
+        let scanner = PageImageScanner()
+        let photo = CGRect(x: 100, y: 180, width: 240, height: 160)
+        #expect(scanner.photoRects(on: try makePDFPageWithImages(imageRects: [photo])).count == 1)
+
+        let scan = try makePDFPageWithImages(imageRects: [CGRect(x: 0, y: 0, width: 612, height: 792)])
+        #expect(scanner.photoRects(on: scan).isEmpty)
+        scan.setBounds(CGRect(x: 150, y: 150, width: 300, height: 400), for: .cropBox)
+        #expect(scanner.photoRects(on: scan).isEmpty)
+    }
 }

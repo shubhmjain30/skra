@@ -710,7 +710,7 @@ private final class PhotoPreservationOverlayView: NSView {
                 documentKey: pdfView.documentKey,
                 pageIndex: pageIndex
             )
-            let pdfImageRects = scanner.imageRects(on: page, cacheKey: cacheKey)
+            let pdfImageRects = scanner.photoRects(on: page, cacheKey: cacheKey)
             guard !pdfImageRects.isEmpty else { continue }
 
             guard let geometry = try? PDFPageRenderer.cropGeometry(for: page) else {
