@@ -4,6 +4,29 @@ import Testing
 
 @Suite("Document safety tests")
 struct DocumentSafetyTests {
+    @Test("FileRevision changes when a file is rewritten or replaced, and is nil when it is missing")
+    func fileRevision() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skra-revision-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let file = dir.appendingPathComponent("a.pdf")
+        #expect(FileRevision.current(of: file) == nil)
+
+        try Data("one".utf8).write(to: file)
+        let first = try #require(FileRevision.current(of: file))
+        #expect(FileRevision.current(of: file) == first)
+
+        // Same size and timestamp, different file.
+        let other = dir.appendingPathComponent("b.pdf")
+        try Data("two".utf8).write(to: other)
+        try FileManager.default.setAttributes([.modificationDate: first.modifiedAt], ofItemAtPath: other.path)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: other, to: file)
+        #expect(FileRevision.current(of: file) != first)
+    }
+
     @Test("Reading data follows a revised document but not an unrelated PDF with the same filename")
     func likelyEarlierVersion() {
         func record(_ pages: Int) -> DocumentRecord {

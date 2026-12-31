@@ -6,6 +6,9 @@ import SwiftUI
 
 @MainActor
 extension NSAlert {
+    /// Tests replace this, since ending a real modal session stops their run loop.
+    static var present: (NSAlert) -> NSApplication.ModalResponse = { $0.runModal() }
+
     static func presentWarning(
         title: String,
         message: String,
@@ -16,7 +19,7 @@ extension NSAlert {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: buttonTitle)
-        alert.runModal()
+        _ = present(alert)
     }
 }
 

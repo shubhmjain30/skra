@@ -4,7 +4,7 @@ import PDFKit
 import SkraCore
 import Testing
 
-/// App tests share NSApp, so they run one at a time.
+/// App tests share NSApp and the alert hook, so they run one at a time.
 @Suite("App tests", .serialized)
 @MainActor
 struct AppTests {}
@@ -69,6 +69,26 @@ final class DocumentFixture {
     func textOnDisk(_ url: URL? = nil) -> String {
         PDFDocument(url: url ?? fileURL)?.string ?? ""
     }
+}
+
+/// Runs `body`, answering any alert with `button`. Returns the last alert's text, or `nil` if none appeared.
+@MainActor
+func clicking(_ button: String, during body: () -> Bool) -> (result: Bool, alertText: String?) {
+    var alertText: String?
+    let original = NSAlert.present
+    defer { NSAlert.present = original }
+    NSAlert.present = { alert in
+        alertText = alert.messageText + "\n" + alert.informativeText
+        guard let index = alert.buttons.firstIndex(where: { $0.title == button }) else {
+            Issue.record("No “\(button)” button in alert: \(alertText ?? "")")
+            return .abort
+        }
+        return NSApplication.ModalResponse(
+            rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index
+        )
+    }
+    let result = body()
+    return (result, alertText)
 }
 
 @MainActor

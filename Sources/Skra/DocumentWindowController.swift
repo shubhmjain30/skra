@@ -4,6 +4,7 @@ import os
 import PDFKit
 import SkraCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSplitViewDelegate, PDFViewDelegate {
@@ -11,7 +12,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private static let defaultSidebarWidth: CGFloat = 260.0
     private static let logger = Logger(subsystem: "com.skra.app", category: "DocumentWindowController")
 
-    let fileURL: URL
+    private(set) var fileURL: URL
     private(set) var fingerprint: String
     private(set) var documentTitle: String
     private(set) var readingState: ReadingState
@@ -53,6 +54,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var searchSessionOrigin: NavigationLocation?
     private var hasLoadedAnnotations: Bool = false
 
+    private var diskRevision: FileRevision?
+    private var fileBookmark: Data?
 
     private var originalCropBoxes: [Int: CGRect] = [:]
     private var detectedDarkPageCache: [Int: Bool] = [:]
@@ -85,6 +88,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         preferences: AppPreferences
     ) throws {
         let standardizedURL = fileURL.standardizedFileURL
+        // Taken before loading, so a file replaced mid-load counts as changed.
+        let loadedRevision = FileRevision.current(of: standardizedURL)
         let computedFingerprint = try FileFingerprint.compute(for: standardizedURL)
 
         guard let loadedDocument = PDFDocument(url: standardizedURL),
@@ -178,6 +183,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
         self.navigationHistory = try NavigationHistory()
         self.fileURL = standardizedURL
+        self.diskRevision = loadedRevision
+        self.fileBookmark = try? standardizedURL.bookmarkData()
         self.fingerprint = computedFingerprint
         self.documentTitle = resolvedTitle
         self.readingState = initialState
@@ -1902,7 +1909,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     // MARK: - Save & Fingerprint Migration
 
-    func saveDocument() {
+    @discardableResult
+    func saveDocument() -> Bool {
+        followRenamedFile()
+
+        if FileRevision.current(of: fileURL) != diskRevision {
+            switch askAboutChangedFile() {
+            case .overwrite: break
+            case .saveCopy: return saveCopy()
+            case .cancel: return false
+            }
+        }
+
         flushReadingStateSync()
 
         do {
@@ -1932,6 +1950,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                     originalCropBoxes: originalCropBoxes
                 )
             }
+            diskRevision = FileRevision.current(of: fileURL)
+            fileBookmark = try? fileURL.bookmarkData()
 
             let newFingerprint = try FileFingerprint.compute(for: fileURL)
             let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
@@ -1994,8 +2014,71 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             }
 
             onDocumentStateMutated?()
+            return true
         } catch {
             NSAlert.presentWarning(title: "Could Not Save PDF", message: error.localizedDescription)
+            return false
+        }
+    }
+
+    // MARK: - Disk Conflicts
+
+    private enum ChangedFileChoice { case overwrite, saveCopy, cancel }
+
+    private func followRenamedFile() {
+        var isStale = false
+        guard !FileManager.default.fileExists(atPath: fileURL.path),
+              let fileBookmark,
+              let moved = try? URL(
+                  resolvingBookmarkData: fileBookmark,
+                  options: [.withoutUI, .withoutMounting],
+                  bookmarkDataIsStale: &isStale
+              ).standardizedFileURL,
+              !moved.pathComponents.contains(".Trash")
+        else {
+            return
+        }
+        fileURL = moved
+        window?.representedURL = moved
+        sidebarModel.fileURL = moved
+    }
+
+    private func askAboutChangedFile() -> ChangedFileChoice {
+        let isMissing = FileRevision.current(of: fileURL) == nil
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = isMissing
+            ? "“\(fileURL.lastPathComponent)” is no longer there"
+            : "“\(fileURL.lastPathComponent)” was changed by another app"
+        alert.informativeText = isMissing
+            ? "The file was deleted or its disk is unavailable. Save a copy to keep your changes."
+            : "Replacing it will discard the newer version on disk."
+        alert.addButton(withTitle: "Save a Copy…")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: isMissing ? "Save Here Anyway" : "Replace").hasDestructiveAction = true
+        switch NSAlert.present(alert) {
+        case .alertFirstButtonReturn: return .saveCopy
+        case .alertThirdButtonReturn: return .overwrite
+        default: return .cancel
+        }
+    }
+
+    private func saveCopy() -> Bool {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "\(fileURL.deletingPathExtension().lastPathComponent) copy.pdf"
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        do {
+            try SafePDFWriter.writeAtomically(
+                document: pdfDocument,
+                to: url,
+                originalCropBoxes: originalCropBoxes
+            )
+            showTransientStatusBadge("Saved a copy as \(url.lastPathComponent)")
+            return true
+        } catch {
+            NSAlert.presentWarning(title: "Could Not Save PDF", message: error.localizedDescription)
+            return false
         }
     }
 
@@ -2233,7 +2316,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Open Link")
 
-            let response = alert.runModal()
+            let response = NSAlert.present(alert)
             if response == .alertSecondButtonReturn {
                 NSWorkspace.shared.open(url)
             }

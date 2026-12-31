@@ -147,7 +147,7 @@ final class SidebarViewModel: ObservableObject {
     @Published var editingBookmarkID: Int64?
     @Published var editingBookmarkDraft: String = ""
 
-    private let fileURL: URL
+    var fileURL: URL
     private let colorThemeEngine: ColorThemeEngine
     private let pageImageScanner: PageImageScanner
     private let thumbnailRenderer = SidebarThumbnailRenderer()
