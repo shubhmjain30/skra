@@ -202,7 +202,19 @@ public enum DocumentSearchEngine {
                 }
             }
         } else {
-            let compareOptions: NSString.CompareOptions = query.isCaseSensitive ? [] : [.caseInsensitive]
+            var compareOptions: NSString.CompareOptions = query.isCaseSensitive ? [] : [.caseInsensitive]
+            var pattern = query.pattern
+            // PDF text breaks at every visual line, so a space must also match a line break.
+            // shortcut: words hyphenated across lines are not joined, handle when extracting page text.
+            let words = pattern.split(whereSeparator: \.isWhitespace)
+            if !words.isEmpty, pattern.contains(where: \.isWhitespace) {
+                pattern = pattern
+                    .split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace)
+                    .map { NSRegularExpression.escapedPattern(for: String($0)) }
+                    .joined(separator: "\\s+")
+                    .replacingOccurrences(of: "(\\\\s\\+)+", with: "\\\\s+", options: .regularExpression)
+                compareOptions.insert(.regularExpression)
+            }
             var matchesSinceCancelCheck = 0
 
             for (pageIndex, pageText) in pageTexts.enumerated() {
@@ -223,7 +235,7 @@ public enum DocumentSearchEngine {
                         length: totalLength - searchLocation
                     )
                     let found = nsText.range(
-                        of: query.pattern,
+                        of: pattern,
                         options: compareOptions,
                         range: searchRange
                     )

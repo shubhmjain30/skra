@@ -458,4 +458,20 @@ struct DocumentSearchEngineTests {
             #expect(selection != nil)
         }
     }
+
+    @Test("Plain phrases match across line breaks and treat regex characters literally")
+    func phraseAcrossLineBreaks() throws {
+        func ranges(_ text: String, _ pattern: String, caseSensitive: Bool = false) throws -> [String] {
+            try DocumentSearchEngine.search(
+                pageTexts: [text],
+                query: SearchQuery(pattern: pattern, isCaseSensitive: caseSensitive)
+            ).matches.map(\.matchedText)
+        }
+        #expect(try ranges("quick brown\nfox jumps", "Brown fox") == ["brown\nfox"])
+        #expect(try ranges("quick brown\nfox jumps", "Brown fox", caseSensitive: true).isEmpty)
+        #expect(try ranges("brown \r\n fox", "brown  fox") == ["brown \r\n fox"])
+        #expect(try ranges("cost (a.b)\n$5+ axb $5", "(a.b) $5+") == ["(a.b)\n$5+"])
+        #expect(try ranges("brownfox", "brown fox").isEmpty)
+        #expect(try ranges("a fox\nran", "fox ") == ["fox\n"])
+    }
 }
