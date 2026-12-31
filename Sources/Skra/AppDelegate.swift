@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    private static let logger = Logger(subsystem: "com.skra.app", category: "AppDelegate")
+    private static let logger = Logger(subsystem: "dev.skra.Skra", category: "AppDelegate")
 
     private let store: SQLiteStore
     private let isUsingInMemoryFallback: Bool

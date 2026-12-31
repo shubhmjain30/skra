@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSplitViewDelegate, PDFViewDelegate {
     private static let topHoverZoneHeight: CGFloat = 68.0
     private static let defaultSidebarWidth: CGFloat = 260.0
-    private static let logger = Logger(subsystem: "com.skra.app", category: "DocumentWindowController")
+    private static let logger = Logger(subsystem: "dev.skra.Skra", category: "DocumentWindowController")
 
     private(set) var fileURL: URL
     private(set) var fingerprint: String
