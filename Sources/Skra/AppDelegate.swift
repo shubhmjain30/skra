@@ -337,6 +337,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func activeDocumentController() -> DocumentWindowController? {
+        // Commands must not reach a PDF hidden behind Settings or the launcher.
+        if let keyWindow = NSApp.keyWindow,
+           keyWindow === settingsWindow || keyWindow === continueReadingWindow
+        {
+            return nil
+        }
         if let keyWindow = NSApp.keyWindow,
            let match = documentControllers.first(where: { $0.window === keyWindow })
         {
