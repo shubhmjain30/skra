@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var hasFinishedLaunching: Bool = false
     private var isRestoringSessionTabs: Bool = false
     private var pendingExternalURLs: [URL] = []
+    /// Tabs from the last session whose disk is not connected, kept so they can reopen later.
+    private var unavailableTabs: [OpenTabEntry] = []
     private var isTerminating: Bool = false
 
     override init() {
@@ -241,6 +243,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             for entry in orderedTabs {
                 let url = URL(fileURLWithPath: entry.filePath).standardizedFileURL
                 guard FileManager.default.fileExists(atPath: url.path) else {
+                    if entry.isOnDisconnectedVolume {
+                        unavailableTabs.append(entry)
+                    }
                     continue
                 }
                 if let controller = openDocument(at: url, tabbedIn: groupAnchor) {
@@ -331,6 +336,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     )
                 )
             }
+        }
+
+        let openPaths = Set(entries.map(\.filePath))
+        for tab in unavailableTabs where !openPaths.contains(tab.filePath) {
+            entries.append(
+                OpenTabEntry(
+                    windowGroup: nextGroupIndex + tab.windowGroup,
+                    tabOrder: tab.tabOrder,
+                    fingerprint: tab.fingerprint,
+                    filePath: tab.filePath
+                )
+            )
         }
 
         return entries

@@ -85,4 +85,13 @@ struct DocumentSafetyTests {
         #expect(try store.recentDocuments().map(\.document.fingerprint) == ["new", "x"])
         #expect(try store.document(fingerprint: "old") != nil)
     }
+
+    @Test("Only tabs on a disconnected volume count as temporarily unavailable")
+    func disconnectedVolume() {
+        func isDisconnected(_ path: String) -> Bool {
+            OpenTabEntry(windowGroup: 0, tabOrder: 0, fingerprint: "f", filePath: path).isOnDisconnectedVolume
+        }
+        #expect(isDisconnected("/Volumes/skra-no-such-disk/a.pdf"))
+        #expect(!isDisconnected("/Users/nobody/deleted.pdf"))
+    }
 }

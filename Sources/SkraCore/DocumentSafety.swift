@@ -57,6 +57,14 @@ public struct FormEditTracker {
     }
 }
 
+public extension OpenTabEntry {
+    var isOnDisconnectedVolume: Bool {
+        let parts = URL(fileURLWithPath: filePath).pathComponents
+        guard parts.count > 3, parts[1] == "Volumes" else { return false }
+        return !FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
+    }
+}
+
 public extension DocumentRecord {
     /// Whether a file with new contents at this record's path looks like an update of the same
     /// document (a re-export, say) and not an unrelated PDF that reuses the filename.
