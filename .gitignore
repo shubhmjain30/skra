@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+.env
+CLAUDE.md
+GEMINI.md
+AGENTS.md
+.agents/
+.claude/
+graphify-out/
