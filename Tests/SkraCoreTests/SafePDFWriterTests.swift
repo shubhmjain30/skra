@@ -211,4 +211,20 @@ struct SafePDFWriterTests {
             #expect(try tempFilesInDirectory(readOnlyDir).isEmpty)
         }
     }
+
+    @Test("Saving through a symlink updates the linked file and keeps the link")
+    func writesThroughSymlink() throws {
+        try withTempDirectory { dir in
+            let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+            let real = dir.appendingPathComponent("real.pdf")
+            let link = dir.appendingPathComponent("link.pdf")
+            try SafePDFWriter.writeAtomically(document: makePDFDocument(pageRects: [page]), to: real)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+            try SafePDFWriter.writeAtomically(document: makePDFDocument(pageRects: [page, page]), to: link)
+            #expect(PDFDocument(url: real)?.pageCount == 2)
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path).hasSuffix("real.pdf"))
+            #expect(try tempFilesInDirectory(dir).isEmpty)
+        }
+    }
 }

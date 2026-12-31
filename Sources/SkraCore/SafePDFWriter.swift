@@ -53,6 +53,8 @@ public enum SafePDFWriter {
             }
         }
 
+        // Replace the file a symlink points to: replaceItemAt fails on the link itself.
+        let destinationURL = destinationURL.resolvingSymlinksInPath()
         let fileManager = FileManager.default
         var isDestinationDirectory: ObjCBool = false
         let destinationExists = fileManager.fileExists(
