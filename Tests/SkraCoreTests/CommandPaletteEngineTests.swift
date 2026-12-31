@@ -59,6 +59,7 @@ struct CommandPaletteEngineTests {
             (.snipRegion, "Snip Diagram…", "⌃⌘S", "⌃⌘S"),
             (.placeSignature, "Place Signature…", nil, nil),
             (.drawSignature, "Draw New Signature…", nil, nil),
+            (.exportNotes, "Export Notes…", "⌃⌘E", "⌃⌘E"),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),
             (.openContinueReading, "Continue Reading", "⇧⌘O", "⇧⌘O"),

@@ -430,6 +430,8 @@ public enum CommandPaletteEngine {
             return ("Place Signature…", nil, ["sign", "annotate"])
         case .drawSignature:
             return ("Draw New Signature…", nil, ["sign", "change", "annotate"])
+        case .exportNotes:
+            return ("Export Notes…", "⌃⌘E", ["markdown", "annotate", "highlights"])
         case .saveDocument:
             return ("Save Document", "⌘S", ["write"])
         case .openFile:

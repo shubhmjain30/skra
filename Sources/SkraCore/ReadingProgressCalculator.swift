@@ -159,7 +159,7 @@ public enum ReadingProgressCalculator {
         }
     }
 
-    fileprivate static func chapterTitle(
+    static func chapterTitle(
         fromSortedItems items: [OutlineItem],
         currentPageIndex: Int
     ) -> String? {

@@ -1488,6 +1488,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .drawSignature:
             annotations.drawSignature()
             return false
+        case .exportNotes:
+            annotations.exportNotes()
+            return false
         case .saveDocument:
             saveDocument()
             return true

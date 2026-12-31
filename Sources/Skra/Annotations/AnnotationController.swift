@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import SkraCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Creates, edits and removes annotations in one document window.
 @MainActor
@@ -175,6 +176,37 @@ final class AnnotationController: NSObject {
             NSAlert.presentWarning(title: "Could Not Save Signature", message: error.localizedDescription)
         }
         return signature
+    }
+
+    func exportNotes() {
+        guard let document = pdfView.document, !document.isLocked, document.allowsCopying else {
+            onStatus?("This PDF does not allow copying")
+            NSSound.beep()
+            return
+        }
+        guard !PDFAnnotationExtractor.extract(from: document).isEmpty else {
+            onStatus?("There are no annotations to export")
+            return
+        }
+        let markdown = UTType(filenameExtension: "md") ?? .plainText
+        let title = pdfView.window?.title ?? "Notes"
+        let panel = NSSavePanel()
+        panel.title = "Export Notes"
+        panel.message = "Choose .md for Markdown with images, or .txt for plain text."
+        panel.allowedContentTypes = [markdown, .plainText]
+        panel.nameFieldStringValue = title.replacingOccurrences(of: "/", with: "-") + " notes.md"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let count = try AnnotationExporter.export(
+                document,
+                title: title,
+                format: url.pathExtension.lowercased() == "txt" ? .plainText : .markdown,
+                to: url
+            )
+            onStatus?("Exported \(count) annotation\(count == 1 ? "" : "s")")
+        } catch {
+            NSAlert.presentWarning(title: "Could Not Export Notes", message: error.localizedDescription)
+        }
     }
 
     private func pickRegion(hint: String, then use: @escaping (PDFPage, CGRect) -> Void) {
