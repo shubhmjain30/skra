@@ -54,6 +54,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var searchSessionOrigin: NavigationLocation?
     private var hasLoadedAnnotations: Bool = false
 
+    private var formEdits = FormEditTracker()
+    private var hasOtherEdits: Bool = false
     private var diskRevision: FileRevision?
     private var fileBookmark: Data?
 
@@ -461,6 +463,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         pdfView.onExternalLinkRequest = { [weak self] url in
             self?.handleExternalLinkClick(url)
         }
+        pdfView.onFormReset = { [weak self] in
+            self?.markEdited()
+        }
         pdfView.onKeyDown = { [weak self] event in
             self?.handlePDFKeyDown(event) ?? false
         }
@@ -634,6 +639,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.isClosing else { return }
                 self.isRestoringState = false
+                self.trackVisibleFormFields()
                 self.pdfView.refreshPhotoOverlay()
                 self.restoreFocusToPDFView()
             }
@@ -1911,6 +1917,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     @discardableResult
     func saveDocument() -> Bool {
+        commitFieldEditing()
         followRenamedFile()
 
         if FileRevision.current(of: fileURL) != diskRevision {
@@ -1952,6 +1959,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             }
             diskRevision = FileRevision.current(of: fileURL)
             fileBookmark = try? fileURL.bookmarkData()
+            markSaved()
 
             let newFingerprint = try FileFingerprint.compute(for: fileURL)
             let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
@@ -2021,9 +2029,56 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
     }
 
-    // MARK: - Disk Conflicts
+    // MARK: - Unsaved Edits & Disk Conflicts
 
     private enum ChangedFileChoice { case overwrite, saveCopy, cancel }
+
+    var hasUnsavedEdits: Bool {
+        hasOtherEdits || formEdits.hasChanges(in: pdfDocument)
+    }
+
+    private func markEdited() {
+        hasOtherEdits = true
+        window?.isDocumentEdited = true
+    }
+
+    private func markSaved() {
+        hasOtherEdits = false
+        formEdits.markSaved(in: pdfDocument)
+        window?.isDocumentEdited = false
+    }
+
+    private func trackVisibleFormFields() {
+        for page in pdfView.visiblePages {
+            formEdits.trackPage(at: pdfDocument.index(for: page), in: pdfDocument)
+        }
+    }
+
+    /// PDFKit only stores typed form text once the field gives up focus.
+    private func commitFieldEditing() {
+        if isInteractivePDFWidgetFocused() {
+            window?.makeFirstResponder(pdfView)
+        }
+    }
+
+    /// Offers to save unsaved edits. Returns `false` if the window should stay open.
+    func confirmClose() -> Bool {
+        commitFieldEditing()
+        guard hasUnsavedEdits else { return true }
+        window?.makeKeyAndOrderFront(nil)
+
+        let alert = NSAlert()
+        alert.messageText = "Save changes to “\(fileURL.lastPathComponent)”?"
+        alert.informativeText = "Your changes will be lost if you don’t save them."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
+        switch NSAlert.present(alert) {
+        case .alertFirstButtonReturn: return saveDocument()
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
 
     private func followRenamedFile() {
         var isStale = false
@@ -2074,6 +2129,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 to: url,
                 originalCropBoxes: originalCropBoxes
             )
+            markSaved()
             showTransientStatusBadge("Saved a copy as \(url.lastPathComponent)")
             return true
         } catch {
@@ -2157,6 +2213,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     @objc private func handlePDFVisiblePagesChanged(_ notification: Notification) {
         updateVisibleSearchHighlights()
+        trackVisibleFormFields()
     }
 
     @objc private func handlePDFScaleChanged(_ notification: Notification) {
@@ -2343,6 +2400,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     func windowDidResize(_ notification: Notification) {
         pdfView.refreshPhotoOverlay()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        confirmClose()
     }
 
     func windowWillClose(_ notification: Notification) {

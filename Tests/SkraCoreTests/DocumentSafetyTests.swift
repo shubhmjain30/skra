@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import SkraCore
 import Testing
 
@@ -25,6 +26,41 @@ struct DocumentSafetyTests {
         try FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(at: other, to: file)
         #expect(FileRevision.current(of: file) != first)
+    }
+
+    @Test("FormEditTracker notices text and checkbox edits on tracked pages until they are saved")
+    func formEdits() throws {
+        let document = PDFDocument()
+        let page = PDFPage()
+        document.insert(page, at: 0)
+
+        let text = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 20, width: 100, height: 20), forType: .widget, withProperties: nil
+        )
+        text.widgetFieldType = .text
+        text.fieldName = "name"
+        page.addAnnotation(text)
+
+        let checkbox = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 60, width: 20, height: 20), forType: .widget, withProperties: nil
+        )
+        checkbox.widgetFieldType = .button
+        checkbox.widgetControlType = .checkBoxControl
+        checkbox.fieldName = "agree"
+        page.addAnnotation(checkbox)
+
+        var tracker = FormEditTracker()
+        tracker.trackPage(at: 0, in: document)
+        #expect(!tracker.hasChanges(in: document))
+
+        text.widgetStringValue = "Ada"
+        tracker.trackPage(at: 0, in: document) // Seeing the page again must not hide the edit.
+        #expect(tracker.hasChanges(in: document))
+        tracker.markSaved(in: document)
+        #expect(!tracker.hasChanges(in: document))
+
+        checkbox.buttonWidgetState = .onState
+        #expect(tracker.hasChanges(in: document))
     }
 
     @Test("Reading data follows a revised document but not an unrelated PDF with the same filename")

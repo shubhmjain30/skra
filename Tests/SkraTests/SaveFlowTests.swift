@@ -5,6 +5,48 @@ import SkraCore
 import Testing
 
 extension AppTests {
+    private func pdfView(of controller: DocumentWindowController) throws -> SkraPDFView {
+        let content = try #require(controller.window?.contentView)
+        return try #require(allSubviews(of: content).compactMap { $0 as? SkraPDFView }.first)
+    }
+
+    /// Rewrites the fixture with a text field in it.
+    private func addTextField(to fixture: DocumentFixture) throws {
+        let document = try #require(PDFDocument(url: fixture.fileURL))
+        let field = PDFAnnotation(
+            bounds: CGRect(x: 72, y: 600, width: 200, height: 24), forType: .widget, withProperties: nil
+        )
+        field.widgetFieldType = .text
+        field.fieldName = "name"
+        document.page(at: 0)?.addAnnotation(field)
+        #expect(document.write(to: fixture.fileURL))
+    }
+
+    private func field(in document: PDFDocument?) throws -> PDFAnnotation {
+        try #require(document?.page(at: 0)?.annotations.first { $0.fieldName == "name" })
+    }
+
+    @Test("Closing with an edited form offers Save, Cancel and Don’t Save, and Save writes the value")
+    func closePromptsForFormEdits() async throws {
+        let fixture = try DocumentFixture()
+        try addTextField(to: fixture)
+        let controller = try await fixture.openOnScreen()
+        #expect(controller.confirmClose())
+
+        try field(in: pdfView(of: controller).document).widgetStringValue = "Ada"
+
+        let cancelled = clicking("Cancel") { controller.confirmClose() }
+        #expect(cancelled.alertText?.contains("report.pdf") == true)
+        #expect(!cancelled.result)
+        #expect(clicking("Don’t Save") { controller.confirmClose() }.result)
+        #expect(try field(in: PDFDocument(url: fixture.fileURL)).widgetStringValue != "Ada")
+
+        #expect(clicking("Save") { controller.confirmClose() }.result)
+        #expect(try field(in: PDFDocument(url: fixture.fileURL)).widgetStringValue == "Ada")
+        #expect(!controller.hasUnsavedEdits)
+        controller.close()
+    }
+
     @Test("Saving over a file another app changed asks first, and Cancel keeps the newer file")
     func externalChangeIsNotOverwritten() throws {
         let fixture = try DocumentFixture(pages: ["version one"])

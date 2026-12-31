@@ -95,6 +95,7 @@ final class SkraPDFView: PDFView {
     var colorThemeEngine: ColorThemeEngine?
     var onInternalLinkJump: ((NavigationLocation, NavigationLocation) -> Void)?
     var onExternalLinkRequest: ((URL) -> Void)?
+    var onFormReset: (() -> Void)?
     var onKeyDown: ((NSEvent) -> Bool)?
 
     private var activeTheme: ColorTheme = .light
@@ -354,6 +355,9 @@ final class SkraPDFView: PDFView {
 
         guard !isManagedNavigation, Self.isInternalNavigatingAction(action) else {
             super.perform(action)
+            if action is PDFActionResetForm {
+                onFormReset?()
+            }
             return
         }
 
