@@ -205,7 +205,6 @@ public enum DocumentSearchEngine {
             var compareOptions: NSString.CompareOptions = query.isCaseSensitive ? [] : [.caseInsensitive]
             var pattern = query.pattern
             // PDF text breaks at every visual line, so a space must also match a line break.
-            // shortcut: words hyphenated across lines are not joined, handle when extracting page text.
             let words = pattern.split(whereSeparator: \.isWhitespace)
             if !words.isEmpty, pattern.contains(where: \.isWhitespace) {
                 pattern = pattern
@@ -215,6 +214,7 @@ public enum DocumentSearchEngine {
                     .replacingOccurrences(of: "(\\\\s\\+)+", with: "\\\\s+", options: .regularExpression)
                 compareOptions.insert(.regularExpression)
             }
+            let hyphenatedPattern = patternAcrossHyphens(query.pattern)
             var matchesSinceCancelCheck = 0
 
             for (pageIndex, pageText) in pageTexts.enumerated() {
@@ -227,6 +227,13 @@ public enum DocumentSearchEngine {
                 if totalLength == 0 {
                     continue
                 }
+                // The slower pattern is only needed where a line ends in a hyphen.
+                let hasHyphenatedLine = nsText.range(
+                    of: "[\(hyphens)]\\R",
+                    options: .regularExpression
+                ).location != NSNotFound
+                let pagePattern = hasHyphenatedLine ? hyphenatedPattern : pattern
+                let pageOptions = hasHyphenatedLine ? compareOptions.union(.regularExpression) : compareOptions
 
                 var searchLocation = 0
                 while searchLocation < totalLength {
@@ -235,8 +242,8 @@ public enum DocumentSearchEngine {
                         length: totalLength - searchLocation
                     )
                     let found = nsText.range(
-                        of: pattern,
-                        options: compareOptions,
+                        of: pagePattern,
+                        options: pageOptions,
                         range: searchRange
                     )
                     if found.location == NSNotFound {
@@ -288,6 +295,26 @@ public enum DocumentSearchEngine {
         }
 
         return SearchResult(matches: matches, isTruncated: isTruncated, wasCancelled: false)
+    }
+
+    private static let hyphens = "\\-\u{2010}\u{00AD}"
+
+    /// Matches `pattern` literally, but lets a word continue on the next line after a hyphen.
+    private static func patternAcrossHyphens(_ pattern: String) -> String {
+        var result = ""
+        var previous: Character?
+        for character in pattern {
+            if character.isWhitespace {
+                if previous?.isWhitespace != true { result += "\\s+" }
+            } else {
+                if let previous, !previous.isWhitespace {
+                    result += "-\u{2010}\u{00AD}".contains(previous) ? "\\R?" : "(?:[\(hyphens)]\\R)?"
+                }
+                result += NSRegularExpression.escapedPattern(for: String(character))
+            }
+            previous = character
+        }
+        return result
     }
 
     private static func buildMatch(

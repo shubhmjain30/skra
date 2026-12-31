@@ -474,4 +474,19 @@ struct DocumentSearchEngineTests {
         #expect(try ranges("brownfox", "brown fox").isEmpty)
         #expect(try ranges("a fox\nran", "fox ") == ["fox\n"])
     }
+
+    @Test("Words hyphenated across lines are found, without joining words on separate lines")
+    func hyphenatedWords() throws {
+        func found(_ text: String, _ pattern: String) throws -> [String] {
+            try DocumentSearchEngine.search(pageTexts: [text], query: SearchQuery(pattern: pattern))
+                .matches.map(\.matchedText)
+        }
+        let text = "one exam-\nple of a well-\r\nknown (a.b) case\nbook"
+        #expect(try found(text, "Example") == ["exam-\nple"])
+        #expect(try found(text, "example of") == ["exam-\nple of"])
+        #expect(try found(text, "well-known") == ["well-\r\nknown"])
+        #expect(try found(text, "(a.b)") == ["(a.b)"])
+        #expect(try found(text, "casebook").isEmpty)
+        #expect(try found("exam\u{00AD}\nple", "example").count == 1)
+    }
 }
