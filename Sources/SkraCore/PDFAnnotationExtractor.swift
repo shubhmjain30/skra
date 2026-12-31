@@ -1,0 +1,138 @@
+import CoreGraphics
+import Foundation
+import PDFKit
+
+public struct ExtractedAnnotationItem: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let pageIndex: Int
+    public let subtype: String
+    public let excerpt: String
+    public let bounds: CGRect
+    public let colorRGBA: RGBAColor?
+
+    public init(
+        id: String,
+        pageIndex: Int,
+        subtype: String,
+        excerpt: String,
+        bounds: CGRect,
+        colorRGBA: RGBAColor? = nil
+    ) {
+        self.id = id
+        self.pageIndex = pageIndex
+        self.subtype = subtype
+        self.excerpt = excerpt
+        self.bounds = bounds
+        self.colorRGBA = colorRGBA
+    }
+
+    public var typeLabel: String {
+        PDFAnnotationExtractor.friendlyLabel(for: subtype)
+    }
+}
+
+public enum PDFAnnotationExtractor {
+    private static let ignoredTypes: Set<String> = [
+        "", "Link", "Popup", "Widget", "TrapNet", "PrinterMark", "Watermark"
+    ]
+    private static let markupTypes: Set<String> = [
+        "Highlight", "Underline", "StrikeOut", "Squiggly"
+    ]
+
+    public static func extract(from document: PDFDocument) -> [ExtractedAnnotationItem] {
+        let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB)
+        var results: [ExtractedAnnotationItem] = []
+
+        for pageIndex in 0..<document.pageCount {
+            guard let page = document.page(at: pageIndex) else { continue }
+            for (annotIndex, annotation) in page.annotations.enumerated() {
+                let rawType = (annotation.type ?? "")
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                guard !ignoredTypes.contains(rawType) else { continue }
+
+                let rawBounds = annotation.bounds.standardized
+                let safeBounds: CGRect = (
+                    !rawBounds.isNull
+                    && rawBounds.origin.x.isFinite
+                    && rawBounds.origin.y.isFinite
+                    && rawBounds.size.width.isFinite
+                    && rawBounds.size.height.isFinite
+                ) ? rawBounds : .zero
+
+                let contents = (annotation.contents ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let excerpt: String
+                if !contents.isEmpty {
+                    excerpt = contents
+                } else if markupTypes.contains(rawType),
+                          !safeBounds.isEmpty,
+                          let covered = page.selection(for: safeBounds)?.string?
+                              .trimmingCharacters(in: .whitespacesAndNewlines),
+                          !covered.isEmpty
+                {
+                    excerpt = covered
+                } else {
+                    excerpt = ""
+                }
+
+                let colorRGBA = extractSRGBColor(from: annotation, colorSpace: srgbSpace)
+
+                results.append(
+                    ExtractedAnnotationItem(
+                        id: "annot-\(pageIndex)-\(annotIndex)",
+                        pageIndex: pageIndex,
+                        subtype: rawType,
+                        excerpt: excerpt,
+                        bounds: safeBounds,
+                        colorRGBA: colorRGBA
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    public static func friendlyLabel(for subtype: String) -> String {
+        switch subtype {
+        case "Highlight": return "Highlight"
+        case "Underline": return "Underline"
+        case "StrikeOut": return "Strikethrough"
+        case "Squiggly": return "Squiggly"
+        case "Text": return "Note"
+        case "FreeText": return "Text Note"
+        case "Ink": return "Drawing"
+        case "Square": return "Rectangle"
+        case "Circle": return "Circle"
+        case "Line": return "Line"
+        case "Stamp": return "Stamp"
+        case "Caret": return "Caret"
+        case "Redact": return "Redaction"
+        default: return subtype
+        }
+    }
+
+    private static func extractSRGBColor(
+        from annotation: PDFAnnotation,
+        colorSpace: CGColorSpace?
+    ) -> RGBAColor? {
+        guard let colorSpace else { return nil }
+        let cgColor = annotation.color.cgColor
+        guard let converted = cgColor.converted(
+            to: colorSpace,
+            intent: .defaultIntent,
+            options: nil
+        ),
+            let components = converted.components,
+            components.count >= 3
+        else {
+            return nil
+        }
+        let alpha = components.count >= 4 ? Double(components[3]) : Double(converted.alpha)
+        return RGBAColor(
+            r: Double(components[0]),
+            g: Double(components[1]),
+            b: Double(components[2]),
+            a: alpha
+        )
+    }
+}
