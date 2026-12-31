@@ -252,4 +252,12 @@ struct PageImageScannerTests {
         scan.setBounds(CGRect(x: 150, y: 150, width: 300, height: 400), for: .cropBox)
         #expect(scanner.photoRects(on: scan).isEmpty)
     }
+
+    @Test("photoRects treats a scan stored as strips as a scan, but keeps separate photos")
+    func photoRectsIgnoresStripedScans() throws {
+        let strips = (0..<8).map { CGRect(x: 0, y: CGFloat($0) * 99, width: 612, height: 99) }
+        #expect(PageImageScanner().photoRects(on: try makePDFPageWithImages(imageRects: strips)).isEmpty)
+        let photos = Array(strips.prefix(3))
+        #expect(PageImageScanner().photoRects(on: try makePDFPageWithImages(imageRects: photos)).count == 3)
+    }
 }

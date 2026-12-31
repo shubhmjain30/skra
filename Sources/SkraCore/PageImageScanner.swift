@@ -27,17 +27,32 @@ public final class PageImageScanner: @unchecked Sendable {
         self.maxCachedPages = maxCachedPages
     }
 
-    /// Image rects to leave un-inverted in Dark mode. Empty for scans, where one image is the whole
-    /// page and preserving it would leave the page white.
-    /// shortcut: scans stored as several strips still count as photos, merge adjacent rects if that comes up.
+    /// Image rects to leave un-inverted in Dark mode. Empty for scans, where the page is one image or
+    /// a set of strips, and preserving them would leave the page white.
     public func photoRects(on page: PDFPage, cacheKey: PageCacheKey? = nil) -> [CGRect] {
         let mediaBox = page.bounds(for: .mediaBox).standardized
-        let pageArea = mediaBox.width * mediaBox.height
         let rects = mediaBoxImageRects(on: page, cacheKey: cacheKey)
-        if rects.contains(where: { $0.width * $0.height >= pageArea * Self.scanCoverageFraction }) {
+        if Self.coveredFraction(of: mediaBox, by: rects) >= Self.scanCoverageFraction {
             return []
         }
         return Self.filterRects(rects, intersecting: page.bounds(for: .cropBox).standardized)
+    }
+
+    /// Estimated on a 40 by 40 grid, so overlapping rects are not counted twice.
+    private static func coveredFraction(of box: CGRect, by rects: [CGRect]) -> CGFloat {
+        guard !rects.isEmpty, box.width > 0, box.height > 0 else { return 0 }
+        let steps = 40
+        var covered = 0
+        for row in 0..<steps {
+            for column in 0..<steps {
+                let point = CGPoint(
+                    x: box.minX + (CGFloat(column) + 0.5) / CGFloat(steps) * box.width,
+                    y: box.minY + (CGFloat(row) + 0.5) / CGFloat(steps) * box.height
+                )
+                if rects.contains(where: { $0.contains(point) }) { covered += 1 }
+            }
+        }
+        return CGFloat(covered) / CGFloat(steps * steps)
     }
 
     public func imageRects(on page: PDFPage, cacheKey: PageCacheKey? = nil) -> [CGRect] {
