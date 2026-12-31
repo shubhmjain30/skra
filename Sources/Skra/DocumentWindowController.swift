@@ -1479,6 +1479,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .addNote:
             annotations.addNote()
             return true
+        case .snipRegion:
+            annotations.snip()
+            return false
         case .saveDocument:
             saveDocument()
             return true

@@ -56,6 +56,7 @@ struct CommandPaletteEngineTests {
             (.zoomToFit, "Zoom to Fit", "⌘9", "⌘9"),
             (.highlightSelection, "Highlight Selection", "⌃⌘H", "⌃⌘H"),
             (.addNote, "Add Note…", "⌃⌘N", "⌃⌘N"),
+            (.snipRegion, "Snip Diagram…", "⌃⌘S", "⌃⌘S"),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),
             (.openContinueReading, "Continue Reading", "⇧⌘O", "⇧⌘O"),

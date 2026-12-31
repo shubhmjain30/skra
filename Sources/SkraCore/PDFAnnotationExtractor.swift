@@ -128,7 +128,7 @@ public enum PDFAnnotationExtractor {
         case "Text": return "Note"
         case "FreeText": return "Text Note"
         case "Ink": return "Drawing"
-        case "Square": return "Rectangle"
+        case "Square": return "Diagram"
         case "Circle": return "Circle"
         case "Line": return "Line"
         case "Stamp": return "Stamp"

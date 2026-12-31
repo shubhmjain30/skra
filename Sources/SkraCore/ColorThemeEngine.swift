@@ -130,6 +130,36 @@ public enum PDFPageRenderer {
         return image
     }
 
+    /// Renders `rect` (in page coordinates) without annotations, at `scale` pixels per point.
+    public static func renderRegion(of page: PDFPage, rect: CGRect, scale: CGFloat = 3) throws -> CGImage {
+        let geometry = try cropGeometry(for: page)
+        let region = rect.intersection(geometry.cropBox).applying(geometry.transform).standardized
+        guard region.width > 0, region.height > 0, let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: Int(ceil(region.width * scale)),
+                  height: Int(ceil(region.height * scale)),
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else {
+            throw SkraError.renderFailed(reason: "The selected area is outside the page")
+        }
+        let showedAnnotations = page.displaysAnnotations
+        page.displaysAnnotations = false
+        defer { page.displaysAnnotations = showedAnnotations }
+
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -region.minX, y: -region.minY)
+        drawCroppedPage(page, geometry: geometry, in: context, targetRect: geometry.rotatedRect)
+        guard let image = context.makeImage() else {
+            throw SkraError.renderFailed(reason: "Could not create the image")
+        }
+        return image
+    }
+
     private static func makeRenderedSRGBContext(
         of page: PDFPage,
         geometry: PDFPageCropGeometry,

@@ -10,6 +10,7 @@ final class AnnotationController: NSObject {
     private let container: NSView
     private let selectionBar: NSHostingView<SelectionBarView>
     private var selectionBarTask: Task<Void, Never>?
+    private var regionPicker: RegionPickerView?
 
     /// Called after any change to the document's annotations.
     var onChange: (() -> Void)?
@@ -105,6 +106,74 @@ final class AnnotationController: NSObject {
         annotation.contents = text
         registerUndo("Edit Note") { $0.setNote(previous, of: annotation, on: page) }
         changed([page])
+    }
+
+    /// Lets the user drag around part of a page, then copy it or keep it with the notes.
+    func snip() {
+        guard pdfView.document?.allowsCopying == true else {
+            onStatus?("This PDF does not allow copying")
+            NSSound.beep()
+            return
+        }
+        pickRegion(hint: "Drag around a diagram") { [weak self] page, rect in
+            guard let self else { return }
+            let menu = NSMenu()
+            menu.addItem(ClosureMenuItem("Copy Image") { [weak self] in
+                self?.copyRegion(rect, of: page)
+            })
+            menu.addItem(ClosureMenuItem("Add to Notes") { [weak self] in
+                self?.addDiagram(rect, on: page)
+            })
+            let corner = self.pdfView.convert(rect, from: page)
+            menu.popUp(positioning: nil, at: NSPoint(x: corner.maxX, y: corner.minY), in: self.pdfView)
+        }
+    }
+
+    func copyRegion(_ rect: CGRect, of page: PDFPage, to pasteboard: NSPasteboard = .general) {
+        do {
+            let image = try PDFPageRenderer.renderRegion(of: page, rect: rect)
+            pasteboard.clearContents()
+            pasteboard.writeObjects([NSImage(cgImage: image, size: rect.size)])
+            onStatus?("Image copied")
+        } catch {
+            onStatus?(error.localizedDescription)
+        }
+    }
+
+    func addDiagram(_ rect: CGRect, on page: PDFPage) {
+        guard canAnnotate() else { return }
+        add([(page, AnnotationFactory.diagram(in: rect))], actionName: "Add Diagram")
+    }
+
+    private func pickRegion(hint: String, then use: @escaping (PDFPage, CGRect) -> Void) {
+        hideSelectionBar()
+        endRegionPicking()
+        let picker = RegionPickerView(frame: pdfView.frame)
+        picker.autoresizingMask = [.width, .height]
+        picker.onFinish = { [weak self] region in
+            guard let self else { return }
+            let viewRect = region.map { self.pdfView.convert($0, from: self.regionPicker) }
+            self.endRegionPicking()
+            guard let viewRect,
+                  let page = self.pdfView.page(for: CGPoint(x: viewRect.midX, y: viewRect.midY), nearest: true)
+            else { return }
+            let rect = self.pdfView.convert(viewRect, to: page)
+                .standardized
+                .intersection(page.bounds(for: .cropBox).standardized)
+            guard rect.width >= 4, rect.height >= 4 else { return }
+            use(page, rect)
+        }
+        container.addSubview(picker)
+        pdfView.window?.makeFirstResponder(picker)
+        regionPicker = picker
+        onStatus?(hint)
+    }
+
+    private func endRegionPicking() {
+        guard let picker = regionPicker else { return }
+        regionPicker = nil
+        picker.removeFromSuperview()
+        pdfView.window?.makeFirstResponder(pdfView)
     }
 
     private func lookUpSelection() {
@@ -237,5 +306,24 @@ final class AnnotationController: NSObject {
             height: size.height
         )
         selectionBar.isHidden = false
+    }
+}
+
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(_ title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    @objc private func run() {
+        handler()
     }
 }

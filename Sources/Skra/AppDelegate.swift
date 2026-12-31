@@ -805,6 +805,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ("Underline", #selector(underlineSelection(_:)), "u"),
             ("Strikethrough", #selector(strikeSelection(_:)), ""),
             ("Add Note…", #selector(addNote(_:)), "n"),
+            ("Snip Diagram…", #selector(snipRegion(_:)), "s"),
         ]
         for (title, action, key) in annotateItems {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -1014,6 +1015,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         activeDocumentController()?.annotations.addNote()
     }
 
+    @objc func snipRegion(_ sender: Any?) {
+        activeDocumentController()?.annotations.snip()
+    }
+
     // MARK: - NSMenuItemValidation
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -1037,6 +1042,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
              #selector(underlineSelection(_:)),
              #selector(strikeSelection(_:)),
              #selector(addNote(_:)),
+             #selector(snipRegion(_:)),
              #selector(zoomIn(_:)),
              #selector(zoomOut(_:)),
              #selector(zoomActualSize(_:)),

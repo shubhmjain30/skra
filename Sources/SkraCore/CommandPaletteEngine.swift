@@ -424,6 +424,8 @@ public enum CommandPaletteEngine {
             return ("Highlight Selection", "⌃⌘H", ["annotate", "mark"])
         case .addNote:
             return ("Add Note…", "⌃⌘N", ["annotate", "comment", "sticky"])
+        case .snipRegion:
+            return ("Snip Diagram…", "⌃⌘S", ["annotate", "image", "crop", "copy"])
         case .saveDocument:
             return ("Save Document", "⌘S", ["write"])
         case .openFile:

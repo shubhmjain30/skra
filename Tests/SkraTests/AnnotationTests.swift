@@ -73,4 +73,33 @@ extension AppTests {
         #expect(sidebar.annotations.map(\.excerpt) == ["gamma"])
         controller.close()
     }
+
+    @Test("Snipping copies just the chosen area at high resolution, or keeps it as a diagram")
+    func snipRegion() async throws {
+        let fixture = try DocumentFixture(pages: ["text at the top"])
+        let controller = try await fixture.openOnScreen()
+        let page = try #require(pdfView(of: controller).document?.page(at: 0))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("skra-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+
+        func darkPixels(in rect: CGRect) throws -> Bool {
+            controller.annotations.copyRegion(rect, of: page, to: pasteboard)
+            let data = try #require(pasteboard.data(forType: .tiff))
+            let image = try #require(NSBitmapImageRep(data: data))
+            #expect(image.pixelsWide == Int(rect.width) * 3)
+            return (0..<image.pixelsWide).contains { x in
+                (0..<image.pixelsHigh).contains { y in
+                    (image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.5
+                }
+            }
+        }
+        #expect(try darkPixels(in: CGRect(x: 70, y: 690, width: 100, height: 30)))
+        #expect(try !darkPixels(in: CGRect(x: 70, y: 300, width: 100, height: 30)))
+
+        controller.annotations.addDiagram(CGRect(x: 70, y: 690, width: 100, height: 30), on: page)
+        #expect(controller.saveDocument())
+        let saved = PDFAnnotationExtractor.extract(from: try #require(PDFDocument(url: fixture.fileURL)))
+        #expect(saved.map(\.typeLabel) == ["Diagram"])
+        controller.close()
+    }
 }

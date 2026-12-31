@@ -90,4 +90,14 @@ public enum AnnotationFactory {
         annotation.contents = text
         return annotation
     }
+
+    /// Outlines a diagram so it is listed with the notes and exported as an image.
+    public static func diagram(in rect: CGRect) -> PDFAnnotation {
+        let annotation = PDFAnnotation(bounds: rect, forType: .square, withProperties: nil)
+        annotation.color = .systemBlue
+        let border = PDFBorder()
+        border.lineWidth = 1
+        annotation.border = border
+        return annotation
+    }
 }
