@@ -4,6 +4,8 @@ import PDFKit
 public struct MarginCropPlan: Equatable, Sendable {
     public let oddPageCropBox: CGRect?
     public let evenPageCropBox: CGRect?
+    /// Boxes for pages the odd/even box does not suit: other page sizes, or ink outside it.
+    public let pageCropBoxes: [Int: CGRect]
     public let sampledPageIndices: [Int]
     public let paddingFraction: Double
     public let skipCoverPage: Bool
@@ -13,8 +15,10 @@ public struct MarginCropPlan: Equatable, Sendable {
         evenPageCropBox: CGRect?,
         sampledPageIndices: [Int],
         paddingFraction: Double,
-        skipCoverPage: Bool = false
+        skipCoverPage: Bool = false,
+        pageCropBoxes: [Int: CGRect] = [:]
     ) {
+        self.pageCropBoxes = pageCropBoxes
         self.oddPageCropBox = oddPageCropBox
         self.evenPageCropBox = evenPageCropBox
         self.sampledPageIndices = sampledPageIndices
@@ -220,12 +224,36 @@ public final class MarginCropEngine: Sendable {
             paddingFraction: paddingFraction
         )
 
+        var pageCropBoxes: [Int: CGRect] = [:]
+        for (pool, sideBox) in [(oddPool, oddBox), (evenPool, evenBox)] {
+            guard let sideBox else { continue }
+            let geometry = Self.commonGeometry(of: pool, in: document)
+            let sampled = Set(sampledPageIndices)
+            for index in pool {
+                guard let page = document.page(at: index) else { continue }
+                let cropBox = page.bounds(for: .cropBox).standardized
+                if PageGeometry(page) != geometry {
+                    pageCropBoxes[index] = cropBox
+                } else if !sampled.contains(index),
+                          let ink = try detectInkBounds(on: page),
+                          !sideBox.insetBy(dx: -1, dy: -1).contains(ink)
+                {
+                    let padded = ink.insetBy(
+                        dx: -cropBox.width * paddingFraction,
+                        dy: -cropBox.height * paddingFraction
+                    )
+                    pageCropBoxes[index] = sideBox.union(padded).intersection(cropBox)
+                }
+            }
+        }
+
         return MarginCropPlan(
             oddPageCropBox: oddBox,
             evenPageCropBox: evenBox,
             sampledPageIndices: sampledPageIndices,
             paddingFraction: paddingFraction,
-            skipCoverPage: shouldSkipCover
+            skipCoverPage: shouldSkipCover,
+            pageCropBoxes: pageCropBoxes
         )
     }
 
@@ -237,7 +265,8 @@ public final class MarginCropEngine: Sendable {
                 continue
             }
             guard let page = document.page(at: pageIndex) else { continue }
-            let candidate = (pageIndex % 2 == 0) ? plan.oddPageCropBox : plan.evenPageCropBox
+            let candidate = plan.pageCropBoxes[pageIndex]
+                ?? ((pageIndex % 2 == 0) ? plan.oddPageCropBox : plan.evenPageCropBox)
             guard let rawTarget = candidate,
                   rawTarget.origin.x.isFinite,
                   rawTarget.origin.y.isFinite,
@@ -247,8 +276,8 @@ public final class MarginCropEngine: Sendable {
                 continue
             }
 
-            let mediaBox = page.bounds(for: .mediaBox).standardized
-            let clipped = rawTarget.standardized.intersection(mediaBox)
+            let cropBox = page.bounds(for: .cropBox).standardized
+            let clipped = rawTarget.standardized.intersection(cropBox)
             guard !clipped.isNull, !clipped.isEmpty, clipped.width >= 1.0, clipped.height >= 1.0
             else {
                 continue
@@ -279,6 +308,35 @@ public final class MarginCropEngine: Sendable {
         }
     }
 
+    private struct PageGeometry: Hashable {
+        let cropBox: CGRect
+        let rotation: Int
+
+        init(_ page: PDFPage) {
+            cropBox = page.bounds(for: .cropBox).standardized.integral
+            rotation = page.rotation
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(cropBox.width)
+            hasher.combine(cropBox.height)
+        }
+    }
+
+    private static func commonGeometry(of indices: [Int], in document: PDFDocument) -> PageGeometry? {
+        var counts: [PageGeometry: Int] = [:]
+        var best: PageGeometry?
+        for index in indices {
+            guard let page = document.page(at: index) else { continue }
+            let geometry = PageGeometry(page)
+            counts[geometry, default: 0] += 1
+            if best.map({ counts[geometry]! > counts[$0]! }) ?? true {
+                best = geometry
+            }
+        }
+        return best
+    }
+
     private static func sampleIndices(from pool: [Int], maxCount: Int) -> [Int] {
         guard !pool.isEmpty else { return [] }
         if pool.count <= maxCount {
@@ -297,14 +355,14 @@ public final class MarginCropEngine: Sendable {
         in document: PDFDocument,
         paddingFraction: Double
     ) throws -> CGRect? {
-        guard let firstIndex = indices.first, let refPage = document.page(at: firstIndex) else {
+        guard let geometry = Self.commonGeometry(of: indices, in: document) else {
             return nil
         }
-        let refBounds = refPage.bounds(for: .cropBox).standardized
+        let refBounds = geometry.cropBox
 
         var unionRect: CGRect?
         for index in indices {
-            guard let page = document.page(at: index) else { continue }
+            guard let page = document.page(at: index), PageGeometry(page) == geometry else { continue }
             if let ink = try detectInkBounds(on: page) {
                 if let existing = unionRect {
                     unionRect = existing.union(ink)

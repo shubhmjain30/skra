@@ -391,4 +391,26 @@ struct MarginCropEngineTests {
         #expect(appliedTwo[0] != nil)
         #expect(appliedTwo[1] != nil)
     }
+
+    @Test("Pages with other sizes or ink outside the sampled area keep all their content")
+    func outlierPagesAreNotCutOff() throws {
+        let engine = MarginCropEngine()
+        let body = CGRect(x: 100, y: 200, width: 300, height: 400)
+        let footnote = CGRect(x: 60, y: 40, width: 80, height: 20)
+        let landscape = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        var specs = Array(repeating: PageSpec(inkBlocks: [(body, 0.0)]), count: 10)
+        specs[2] = PageSpec(inkBlocks: [(body, 0.0), (footnote, 0.0)])
+        specs[3] = PageSpec(mediaBox: landscape, inkBlocks: [(CGRect(x: 900, y: 100, width: 200, height: 50), 0.0)])
+        let document = try makePDFDocument(pages: specs)
+
+        let plan = try engine.computeCropPlan(for: document, maxSamplePagesPerParity: 2)
+        #expect(!plan.sampledPageIndices.contains(2) && !plan.sampledPageIndices.contains(3))
+        _ = engine.applyCropPlan(plan, to: document)
+
+        func crop(_ index: Int) throws -> CGRect { try #require(document.page(at: index)).bounds(for: .cropBox) }
+        #expect(try crop(2).contains(footnote))
+        #expect(try crop(2).contains(body))
+        expectRectApproxEqual(try crop(3), landscape, tolerance: 0.5)
+        #expect(try crop(4).minY > 100)
+    }
 }

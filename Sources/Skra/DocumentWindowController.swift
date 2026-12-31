@@ -72,6 +72,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var saveDebounceTask: Task<Void, Never>?
     private var autoHideTopBarTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    private var marginCropTask: Task<Void, Never>?
     private var searchGeneration: UInt64 = 0
     private var statusBadgeTask: Task<Void, Never>?
     private var isShowingPendingPrefixBadge: Bool = false
@@ -1746,35 +1747,60 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         flushReadingStateSync()
     }
 
+    /// Turns trimming off at once, or on as soon as every page has been checked in the background.
     private func applyMarginCropInMemory(enabled: Bool) {
+        marginCropTask?.cancel()
+        marginCropTask = nil
+        readingState.marginCropEnabled = enabled
+
+        guard enabled else {
+            updateCropBoxes {
+                marginCropEngine.restoreOriginalCropBoxes(originalCropBoxes, on: pdfDocument)
+                originalCropBoxes.removeAll()
+            }
+            return
+        }
+
+        let url = fileURL
+        let engine = marginCropEngine
+        let skipCoverPage = readingState.firstPageIsCover && pdfDocument.pageCount > 2
+        marginCropTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<MarginCropPlan, Error> in
+                Result {
+                    guard let document = PDFDocument(url: url) else {
+                        throw SkraError.invalidPDF(path: url.path)
+                    }
+                    return try engine.computeCropPlan(for: document, skipCoverPage: skipCoverPage)
+                }
+            }.value
+
+            while let self, self.isRestoringState, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            guard !Task.isCancelled, let self, !self.isClosing else { return }
+            switch result {
+            case .success(let plan):
+                self.updateCropBoxes {
+                    engine.restoreOriginalCropBoxes(self.originalCropBoxes, on: self.pdfDocument)
+                    self.originalCropBoxes = engine.applyCropPlan(plan, to: self.pdfDocument)
+                }
+            case .failure(let error):
+                self.setMarginCropEnabled(false)
+                NSAlert.presentWarning(
+                    title: "Margin Trimming Failed",
+                    message: error.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func updateCropBoxes(_ change: () -> Void) {
         let wasRestoring = isRestoringState
         let savedPosition = wasRestoring ? nil : pdfView.captureTopLeftScrollPosition()
         isRestoringState = true
         defer { isRestoringState = wasRestoring }
 
-        // Always restore original crop boxes first so originalCropBoxes is never overwritten
-        // with already-cropped bounds.
-        if !originalCropBoxes.isEmpty {
-            marginCropEngine.restoreOriginalCropBoxes(originalCropBoxes, on: pdfDocument)
-            originalCropBoxes.removeAll()
-        }
-
-        var cropError: Error?
-        if enabled {
-            do {
-                let plan = try marginCropEngine.computeCropPlan(
-                    for: pdfDocument,
-                    skipCoverPage: readingState.firstPageIsCover && pdfDocument.pageCount > 2
-                )
-                originalCropBoxes = marginCropEngine.applyCropPlan(plan, to: pdfDocument)
-                readingState.marginCropEnabled = true
-            } catch {
-                readingState.marginCropEnabled = false
-                cropError = error
-            }
-        } else {
-            readingState.marginCropEnabled = false
-        }
+        change()
 
         // Immediately recalculate PDFView inner page frames, restore scroll position, and
         // invalidate dark-page cache & photo cutouts.
@@ -1797,13 +1823,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
         pdfView.refreshPhotoOverlay()
         updateProgressSnapshot()
-
-        if let cropError {
-            NSAlert.presentWarning(
-                title: "Margin Trimming Failed",
-                message: cropError.localizedDescription
-            )
-        }
     }
 
     private func restoreScrollPosition(_ position: CapturedScrollPosition) {
@@ -2412,6 +2431,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         autoHideTopBarTask = nil
         searchTask?.cancel()
         searchTask = nil
+        marginCropTask?.cancel()
+        marginCropTask = nil
         statusBadgeTask?.cancel()
         statusBadgeTask = nil
         commandPaletteController.close()

@@ -5,7 +5,7 @@ import SkraCore
 import Testing
 
 extension AppTests {
-    private func pdfView(of controller: DocumentWindowController) throws -> SkraPDFView {
+    func pdfView(of controller: DocumentWindowController) throws -> SkraPDFView {
         let content = try #require(controller.window?.contentView)
         return try #require(allSubviews(of: content).compactMap { $0 as? SkraPDFView }.first)
     }
