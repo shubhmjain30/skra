@@ -797,6 +797,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         goMenuItem.submenu = goMenu
         mainMenu.addItem(goMenuItem)
 
+        // Annotate Menu
+        let annotateMenuItem = NSMenuItem()
+        let annotateMenu = NSMenu(title: "Annotate")
+        let annotateItems: [(String, Selector, String)] = [
+            ("Highlight", #selector(highlightSelection(_:)), "h"),
+            ("Underline", #selector(underlineSelection(_:)), "u"),
+            ("Strikethrough", #selector(strikeSelection(_:)), ""),
+            ("Add Note…", #selector(addNote(_:)), "n"),
+        ]
+        for (title, action, key) in annotateItems {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = [.command, .control]
+            item.target = self
+            annotateMenu.addItem(item)
+        }
+        annotateMenuItem.submenu = annotateMenu
+        mainMenu.addItem(annotateMenuItem)
+
         // Window Menu
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
@@ -980,6 +998,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         activeDocumentController()?.showSidebar(tab: .bookmarks)
     }
 
+    @objc func highlightSelection(_ sender: Any?) {
+        activeDocumentController()?.annotations.markUpSelection(.highlight(.yellow))
+    }
+
+    @objc func underlineSelection(_ sender: Any?) {
+        activeDocumentController()?.annotations.markUpSelection(.underline)
+    }
+
+    @objc func strikeSelection(_ sender: Any?) {
+        activeDocumentController()?.annotations.markUpSelection(.strikethrough)
+    }
+
+    @objc func addNote(_ sender: Any?) {
+        activeDocumentController()?.annotations.addNote()
+    }
+
     // MARK: - NSMenuItemValidation
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -999,6 +1033,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return true
 
         case #selector(saveCurrentDocument(_:)),
+             #selector(highlightSelection(_:)),
+             #selector(underlineSelection(_:)),
+             #selector(strikeSelection(_:)),
+             #selector(addNote(_:)),
              #selector(zoomIn(_:)),
              #selector(zoomOut(_:)),
              #selector(zoomActualSize(_:)),

@@ -1,0 +1,215 @@
+import AppKit
+import PDFKit
+import SkraCore
+import SwiftUI
+
+/// Creates, edits and removes annotations in one document window.
+@MainActor
+final class AnnotationController: NSObject {
+    private let pdfView: SkraPDFView
+    private let container: NSView
+    private let selectionBar: NSHostingView<SelectionBarView>
+    private var selectionBarTask: Task<Void, Never>?
+
+    /// Called after any change to the document's annotations.
+    var onChange: (() -> Void)?
+    var onStatus: ((String) -> Void)?
+    /// The current search hit, which PDFKit reports as a selection but the user did not make.
+    var searchSelection: PDFSelection?
+
+    init(pdfView: SkraPDFView, container: NSView) {
+        self.pdfView = pdfView
+        self.container = container
+        let model = SelectionBarModel()
+        selectionBar = NSHostingView(rootView: SelectionBarView(model: model))
+        super.init()
+
+        model.onMarkup = { [weak self] in self?.markUpSelection($0) }
+        model.onNote = { [weak self] in self?.addNote() }
+        model.onCopy = { [weak self] in
+            self?.pdfView.copy(nil)
+            self?.hideSelectionBar()
+        }
+        model.onLookUp = { [weak self] in self?.lookUpSelection() }
+
+        selectionBar.isHidden = true
+        container.addSubview(selectionBar)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(selectionChanged(_:)),
+            name: .PDFViewSelectionChanged,
+            object: pdfView
+        )
+    }
+
+    // MARK: - Actions
+
+    func markUpSelection(_ style: MarkupStyle) {
+        guard let selection = userSelection else {
+            onStatus?("Select some text first")
+            NSSound.beep()
+            return
+        }
+        guard canAnnotate() else { return }
+        let name = switch style {
+        case .highlight: "Highlight"
+        case .underline: "Underline"
+        case .strikethrough: "Strikethrough"
+        }
+        add(AnnotationFactory.markup(style, for: selection), actionName: name)
+        pdfView.clearSelection()
+        hideSelectionBar()
+    }
+
+    /// Adds a note beside the selection, or in the middle of the visible page without one.
+    func addNote() {
+        guard canAnnotate() else { return }
+        let page: PDFPage
+        let point: CGPoint
+        if let selection = userSelection, let first = selection.pages.first {
+            let bounds = selection.bounds(for: first)
+            page = first
+            point = CGPoint(x: bounds.minX, y: bounds.maxY)
+        } else {
+            let center = CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY)
+            guard let visible = pdfView.page(for: center, nearest: true) else { return }
+            page = visible
+            point = pdfView.convert(center, to: visible)
+        }
+        hideSelectionBar()
+        guard let text = askForNote(title: "Add Note", initialText: "") else { return }
+        add([(page, AnnotationFactory.note(text, at: point, on: page))], actionName: "Add Note")
+    }
+
+    private func lookUpSelection() {
+        guard let selection = userSelection, let page = selection.pages.first,
+              let text = selection.attributedString
+        else { return }
+        let bounds = pdfView.convert(selection.bounds(for: page), from: page)
+        pdfView.showDefinition(for: text, at: CGPoint(x: bounds.minX, y: bounds.minY))
+        hideSelectionBar()
+    }
+
+    // MARK: - Undoable changes
+
+    typealias Placement = (page: PDFPage, annotation: PDFAnnotation)
+
+    func add(_ placements: [Placement], actionName: String) {
+        guard !placements.isEmpty else { return }
+        for (page, annotation) in placements {
+            page.addAnnotation(annotation)
+        }
+        registerUndo(actionName) { $0.remove(placements, actionName: actionName) }
+        changed(placements.map(\.page))
+    }
+
+    func remove(_ placements: [Placement], actionName: String) {
+        guard !placements.isEmpty else { return }
+        for (page, annotation) in placements {
+            page.removeAnnotation(annotation)
+        }
+        registerUndo(actionName) { $0.add(placements, actionName: actionName) }
+        changed(placements.map(\.page))
+    }
+
+    private func registerUndo(_ actionName: String, _ undo: @escaping @MainActor (AnnotationController) -> Void) {
+        guard let undoManager = pdfView.window?.undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated { undo(target) }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    private func changed(_ pages: [PDFPage]) {
+        for page in pages {
+            pdfView.annotationsChanged(on: page)
+        }
+        onChange?()
+    }
+
+    private func canAnnotate() -> Bool {
+        guard let document = pdfView.document, !document.isLocked, document.allowsCommenting else {
+            onStatus?("This PDF does not allow annotations")
+            NSSound.beep()
+            return false
+        }
+        return true
+    }
+
+    private func askForNote(title: String, initialText: String) -> String? {
+        let field = NSTextField(wrappingLabelWithString: initialText)
+        field.isEditable = true
+        field.isBezeled = true
+        field.drawsBackground = true
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 90)
+        field.setAccessibilityLabel("Note text")
+
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard NSAlert.present(alert) == .alertFirstButtonReturn else { return nil }
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    // MARK: - Selection bar
+
+    /// The text the user selected, ignoring search hits.
+    private var userSelection: PDFSelection? {
+        guard let selection = pdfView.currentSelection,
+              let page = selection.pages.first,
+              selection.string?.isEmpty == false
+        else { return nil }
+        if let searchSelection,
+           searchSelection.string == selection.string,
+           searchSelection.bounds(for: page) == selection.bounds(for: page)
+        {
+            return nil
+        }
+        return selection
+    }
+
+    @objc private func selectionChanged(_ notification: Notification) {
+        hideSelectionBar()
+        guard userSelection != nil else { return }
+        selectionBarTask = Task { [weak self] in
+            // Wait for the drag to finish.
+            repeat {
+                try? await Task.sleep(for: .milliseconds(150))
+            } while !Task.isCancelled && NSEvent.pressedMouseButtons & 1 != 0
+            guard !Task.isCancelled else { return }
+            self?.showSelectionBar()
+        }
+    }
+
+    func hideSelectionBar() {
+        selectionBarTask?.cancel()
+        selectionBarTask = nil
+        selectionBar.isHidden = true
+    }
+
+    private func showSelectionBar() {
+        guard let selection = userSelection else { return }
+        let rects = selection.pages
+            .map { container.convert(pdfView.convert(selection.bounds(for: $0), from: $0), from: pdfView) }
+            .map { $0.intersection(container.bounds) }
+            .filter { !$0.isEmpty }
+        guard let first = rects.first else { return }
+        let target = rects.dropFirst().reduce(first) { $0.union($1) }
+
+        let size = selectionBar.fittingSize
+        let gap: CGFloat = 8
+        let above = target.maxY + gap
+        let y = above + size.height <= container.bounds.maxY ? above : target.minY - gap - size.height
+        selectionBar.frame = NSRect(
+            x: min(max(target.midX - size.width / 2, gap), max(gap, container.bounds.maxX - size.width - gap)),
+            y: max(gap, y),
+            width: size.width,
+            height: size.height
+        )
+        selectionBar.isHidden = false
+    }
+}

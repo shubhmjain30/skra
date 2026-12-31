@@ -65,9 +65,7 @@ public enum PDFAnnotationExtractor {
                 if !contents.isEmpty {
                     excerpt = contents
                 } else if markupTypes.contains(rawType),
-                          !safeBounds.isEmpty,
-                          let covered = page.selection(for: safeBounds)?.string?
-                              .trimmingCharacters(in: .whitespacesAndNewlines),
+                          case let covered = coveredText(of: annotation, bounds: safeBounds, on: page),
                           !covered.isEmpty
                 {
                     excerpt = covered
@@ -90,6 +88,32 @@ public enum PDFAnnotationExtractor {
             }
         }
         return results
+    }
+
+    /// Text under the marked lines only: the overall bounds would also take in unmarked words.
+    private static func coveredText(of annotation: PDFAnnotation, bounds: CGRect, on page: PDFPage) -> String {
+        let points = (annotation.quadrilateralPoints ?? []).map(\.pointValue)
+        var rects = stride(from: 0, to: points.count - points.count % 4, by: 4).map { start in
+            let quad = points[start..<(start + 4)]
+            let xs = quad.map(\.x), ys = quad.map(\.y)
+            return CGRect(
+                x: xs.min()! + bounds.minX,
+                y: ys.min()! + bounds.minY,
+                width: xs.max()! - xs.min()!,
+                height: ys.max()! - ys.min()!
+            )
+        }
+        if rects.isEmpty {
+            rects = [bounds]
+        } else {
+            // Neighbouring lines can overlap a quad's edges.
+            rects = rects.map { $0.insetBy(dx: 0, dy: $0.height * 0.25) }
+        }
+        return rects
+            .filter { !$0.isEmpty }
+            .compactMap { page.selection(for: $0)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     public static func friendlyLabel(for subtype: String) -> String {

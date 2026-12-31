@@ -426,6 +426,8 @@ public enum CommandPaletteActionID: String, Codable, CaseIterable, Equatable, Se
     case zoomOut = "zoom_out"
     case zoomActualSize = "zoom_actual_size"
     case zoomToFit = "zoom_to_fit"
+    case highlightSelection = "highlight_selection"
+    case addNote = "add_note"
     case saveDocument = "save_document"
     case openFile = "open_file"
     case openContinueReading = "open_continue_reading"

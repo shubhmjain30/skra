@@ -420,6 +420,10 @@ public enum CommandPaletteEngine {
             return ("Actual Size", "⌘0", ["100%", "reset"])
         case .zoomToFit:
             return ("Zoom to Fit", "⌘9", ["auto", "fit"])
+        case .highlightSelection:
+            return ("Highlight Selection", "⌃⌘H", ["annotate", "mark"])
+        case .addNote:
+            return ("Add Note…", "⌃⌘N", ["annotate", "comment", "sticky"])
         case .saveDocument:
             return ("Save Document", "⌘S", ["write"])
         case .openFile:

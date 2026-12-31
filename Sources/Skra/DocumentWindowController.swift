@@ -42,6 +42,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var searchBarTopConstraint: NSLayoutConstraint?
 
     private let commandPaletteController = CommandPalettePanelController()
+    let annotations: AnnotationController
 
     private var navigationHistory: NavigationHistory
     private var shortcutEngine = KeyboardShortcutEngine()
@@ -254,6 +255,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         self.sidebarHostingView = NSHostingView(rootView: SidebarView(viewModel: sidebarModel))
         self.sidebarContainerView = NSView(frame: .zero)
         self.readerContainerView = HoverTrackingContainerView(frame: .zero)
+        self.annotations = AnnotationController(pdfView: pdfView, container: readerContainerView)
         self.splitView = NSSplitView(frame: .zero)
 
         let window = NSWindow(
@@ -551,6 +553,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             guard let self else { return }
             self.jumpToSearchMatch(at: matchIndex, recordHistory: true)
             self.restoreFocusToPDFView()
+        }
+
+        // Annotations
+        annotations.onChange = { [weak self] in
+            self?.annotationsDidChange()
+        }
+        annotations.onStatus = { [weak self] text in
+            self?.showTransientStatusBadge(text)
         }
 
         // Command palette
@@ -1280,6 +1290,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
         pdfView.performManagedNavigation {
             if let selection = makePDFSelection(for: match) {
+                annotations.searchSelection = selection
                 pdfView.setCurrentSelection(selection, animate: true)
                 pdfView.go(to: selection)
             } else if match.pageIndex >= 0,
@@ -1455,6 +1466,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             return true
         case .zoomToFit:
             zoomToFit()
+            return true
+        case .highlightSelection:
+            annotations.markUpSelection(.highlight(.yellow))
+            return true
+        case .addNote:
+            annotations.addNote()
             return true
         case .saveDocument:
             saveDocument()
@@ -1662,6 +1679,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         guard force || !hasLoadedAnnotations else { return }
         sidebarModel.annotations = PDFAnnotationExtractor.extract(from: pdfDocument)
         hasLoadedAnnotations = true
+    }
+
+    private func annotationsDidChange() {
+        markEdited()
+        if isSidebarVisible && sidebarModel.activeTab == .annotations {
+            loadAnnotationsIfNeeded(force: true)
+        } else {
+            hasLoadedAnnotations = false
+        }
     }
 
     private func reloadDocumentMetadata(reloadThumbnailDocument: Bool) {
@@ -2288,6 +2314,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     @objc private func handleScrollBoundsChanged(_ notification: Notification) {
+        annotations.hideSelectionBar()
         scheduleDebouncedSave()
     }
 

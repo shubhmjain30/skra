@@ -1,0 +1,49 @@
+import AppKit
+import PDFKit
+@testable import Skra
+import SkraCore
+import Testing
+
+extension AppTests {
+    private func select(_ text: String, in view: SkraPDFView, page index: Int = 0) throws {
+        let page = try #require(view.document?.page(at: index))
+        let range = (try #require(page.string) as NSString).range(of: text)
+        try #require(range.location != NSNotFound)
+        view.setCurrentSelection(page.selection(for: range), animate: false)
+    }
+
+    @Test("Highlighting a wrapped phrase marks only its words, can be undone, and is saved to the PDF")
+    func highlightUndoAndSave() async throws {
+        let fixture = try DocumentFixture(pages: ["before quick brown\nfox jumps after"])
+        let controller = try await fixture.openOnScreen()
+        let view = try pdfView(of: controller)
+        let page = try #require(view.document?.page(at: 0))
+
+        try select("brown\nfox", in: view)
+        controller.annotations.markUpSelection(.highlight(.green))
+        #expect(page.annotations.count == 1)
+        #expect(controller.hasUnsavedEdits)
+
+        let undoManager = try #require(controller.window?.undoManager)
+        undoManager.undo()
+        #expect(page.annotations.isEmpty)
+        undoManager.redo()
+        #expect(page.annotations.count == 1)
+
+        #expect(controller.saveDocument())
+        let saved = PDFAnnotationExtractor.extract(from: try #require(PDFDocument(url: fixture.fileURL)))
+        #expect(saved.map(\.typeLabel) == ["Highlight"])
+        #expect(saved.first?.excerpt == "brown fox")
+        #expect(saved.first?.colorRGBA.map(HighlightColor.nearest) == .green)
+        controller.close()
+    }
+
+    @Test("Without a text selection, markup adds nothing")
+    func markupNeedsSelection() async throws {
+        let fixture = try DocumentFixture()
+        let controller = try await fixture.openOnScreen()
+        controller.annotations.markUpSelection(.underline)
+        #expect(!controller.hasUnsavedEdits)
+        controller.close()
+    }
+}

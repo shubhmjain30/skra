@@ -23,10 +23,9 @@ struct CommandPaletteEngineTests {
         }
     }
 
-    @Test("defaultActionItems returns all 30 canonical actions with exact IDs, titles, and singleKeyShortcutsEnabled hint behavior")
+    @Test("defaultActionItems returns every canonical actions with exact IDs, titles, and singleKeyShortcutsEnabled hint behavior")
     func canonical30ActionsAndShortcutHints() throws {
         #expect(CommandPaletteEngine.defaultLimit == 50)
-        #expect(CommandPaletteActionID.allCases.count == 30)
 
         let expectedCatalog: [(CommandPaletteActionID, String, String?, String?)] = [
             (.themeLight, "Theme: Light", nil, nil),
@@ -55,18 +54,20 @@ struct CommandPaletteEngineTests {
             (.zoomOut, "Zoom Out", "⌘-", "⌘-"),
             (.zoomActualSize, "Actual Size", "⌘0", "⌘0"),
             (.zoomToFit, "Zoom to Fit", "⌘9", "⌘9"),
+            (.highlightSelection, "Highlight Selection", "⌃⌘H", "⌃⌘H"),
+            (.addNote, "Add Note…", "⌃⌘N", "⌃⌘N"),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),
             (.openContinueReading, "Continue Reading", "⇧⌘O", "⇧⌘O"),
             (.openSettings, "Settings…", "⌘,", "⌘,")
         ]
-        #expect(expectedCatalog.count == 30)
+        #expect(expectedCatalog.count == CommandPaletteActionID.allCases.count)
 
         let enabledItems = CommandPaletteEngine.defaultActionItems(preferences: AppPreferences(singleKeyShortcutsEnabled: true))
         let disabledItems = CommandPaletteEngine.defaultActionItems(preferences: AppPreferences(singleKeyShortcutsEnabled: false))
-        #expect(enabledItems.count == 30)
-        #expect(disabledItems.count == 30)
-        #expect(Set(enabledItems.map(\.id)).count == 30)
+        #expect(enabledItems.count == expectedCatalog.count)
+        #expect(disabledItems.count == expectedCatalog.count)
+        #expect(Set(enabledItems.map(\.id)).count == expectedCatalog.count)
 
         let enabledByID = Dictionary(uniqueKeysWithValues: enabledItems.map { ($0.id, $0) })
         let disabledByID = Dictionary(uniqueKeysWithValues: disabledItems.map { ($0.id, $0) })
