@@ -433,6 +433,7 @@ public enum CommandPaletteActionID: String, Codable, CaseIterable, Equatable, Se
     case drawSignature = "draw_signature"
     case exportNotes = "export_notes"
     case saveDocument = "save_document"
+    case printDocument = "print_document"
     case openFile = "open_file"
     case openContinueReading = "open_continue_reading"
     case openSettings = "open_settings"

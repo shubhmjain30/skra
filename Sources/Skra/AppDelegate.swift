@@ -537,6 +537,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         saveItem.target = self
         fileMenu.addItem(saveItem)
 
+        fileMenu.addItem(.separator())
+        let printItem = NSMenuItem(
+            title: "Print…",
+            action: #selector(printCurrentDocument(_:)),
+            keyEquivalent: "p"
+        )
+        printItem.target = self
+        fileMenu.addItem(printItem)
+
         fileMenuItem.submenu = fileMenu
         mainMenu.addItem(fileMenuItem)
 
@@ -1034,6 +1043,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         activeDocumentController()?.annotations.exportNotes()
     }
 
+    @objc func printCurrentDocument(_ sender: Any?) {
+        activeDocumentController()?.printDocument()
+    }
+
     // MARK: - NSMenuItemValidation
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -1057,6 +1070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
              #selector(underlineSelection(_:)),
              #selector(strikeSelection(_:)),
              #selector(addNote(_:)),
+             #selector(printCurrentDocument(_:)),
              #selector(exportNotes(_:)),
              #selector(drawSignature(_:)),
              #selector(placeSignature(_:)),

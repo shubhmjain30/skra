@@ -1494,6 +1494,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .saveDocument:
             saveDocument()
             return true
+        case .printDocument:
+            printDocument()
+            return false
         case .openFile:
             (NSApp.delegate as? AppDelegate)?.openDocumentPanel(nil)
             return false
@@ -2103,6 +2106,31 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             NSAlert.presentWarning(title: "Could Not Save PDF", message: error.localizedDescription)
             return false
         }
+    }
+
+    // MARK: - Printing
+
+    func printDocument() {
+        guard let window, let operation = makePrintOperation() else {
+            showTransientStatusBadge("This PDF does not allow printing")
+            NSSound.beep()
+            return
+        }
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    /// Prints a copy, so trimmed margins are printed in full and unsaved edits are included.
+    func makePrintOperation(printInfo: NSPrintInfo = .shared) -> NSPrintOperation? {
+        commitFieldEditing()
+        guard !pdfDocument.isLocked, pdfDocument.allowsPrinting,
+              let copy = pdfDocument.copy() as? PDFDocument
+        else {
+            return nil
+        }
+        marginCropEngine.restoreOriginalCropBoxes(originalCropBoxes, on: copy)
+        let operation = copy.printOperation(for: printInfo, scalingMode: .pageScaleDownToFit, autoRotate: true)
+        operation?.jobTitle = documentTitle
+        return operation
     }
 
     // MARK: - Unsaved Edits & Disk Conflicts
