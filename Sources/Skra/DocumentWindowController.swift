@@ -1595,6 +1595,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .organizePages:
             openPageOrganizer()
             return false
+        case .compressScreen:
+            saveCompressedCopy(.screen)
+            return false
+        case .compressBalanced:
+            saveCompressedCopy(.balanced)
+            return false
+        case .compressPrint:
+            saveCompressedCopy(.print)
+            return false
         case .saveDocument:
             saveDocument()
             return true
@@ -2408,6 +2417,42 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             guard let copy = self.makeUntrimmedCopy() else { return }
             try copy.apply(arrangement, imports: imports)
             try SafePDFWriter.writeAtomically(document: copy, to: url)
+        }
+    }
+
+    private func saveCompressedCopy(_ preset: CompressionPreset) {
+        commitFieldEditing()
+        guard pdfDocument.allowsDocumentChanges, let copy = makeUntrimmedCopy() else {
+            showTransientStatusBadge("This PDF does not allow changes")
+            NSSound.beep()
+            return
+        }
+        showPendingPrefixBadge("Compressing…")
+        let source = BackgroundDocument(document: copy)
+        // Falls back to zero, which reports the result as not smaller, if the file has gone.
+        let originalSize = FileRevision.current(of: fileURL)?.size ?? 0
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try PDFCompressor.compress(source.document, preset: preset) }
+            }.value
+            guard let self, !self.isClosing else { return }
+            self.clearPendingPrefixBadgeIfNeeded()
+            switch result {
+            case .success(let data):
+                guard data.count < originalSize else {
+                    self.showTransientStatusBadge("\(preset.title) would not make this PDF smaller")
+                    return
+                }
+                if self.chooseCopyLocation(suffix: "compressed", write: { try data.write(to: $0, options: .atomic) }) != nil {
+                    let style = ByteCountFormatStyle(style: .file)
+                    self.showTransientStatusBadge(
+                        "\(Int64(originalSize).formatted(style)) → \(Int64(data.count).formatted(style))",
+                        durationSeconds: 4
+                    )
+                }
+            case .failure(let error):
+                NSAlert.presentWarning(title: "Could Not Compress PDF", message: error.localizedDescription)
+            }
         }
     }
 

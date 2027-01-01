@@ -446,6 +446,12 @@ public enum CommandPaletteEngine {
             return ("Recognize Text in Document", nil, ["ocr", "scan", "searchable", "stop"])
         case .organizePages:
             return ("Organize Pages…", "⌃⌘O", ["reorder", "rotate", "delete", "merge", "extract", "insert"])
+        case .compressScreen:
+            return ("Save Compressed Copy: Screen…", nil, ["smaller", "size", "reduce", "export"])
+        case .compressBalanced:
+            return ("Save Compressed Copy: Balanced…", nil, ["smaller", "size", "reduce", "export"])
+        case .compressPrint:
+            return ("Save Compressed Copy: Print…", nil, ["smaller", "size", "reduce", "export"])
         case .printDocument:
             return ("Print…", "⌘P", ["paper", "printer"])
         case .saveDocument:

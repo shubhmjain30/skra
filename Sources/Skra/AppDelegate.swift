@@ -842,6 +842,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         documentMenu.addItem(.separator())
         documentMenu.addItem(paletteItem("Recognize Text on This Page", .recognizePage))
         documentMenu.addItem(paletteItem("Recognize Text in Document", .recognizeDocument))
+        documentMenu.addItem(.separator())
+        let compressItem = NSMenuItem(title: "Save Compressed Copy", action: nil, keyEquivalent: "")
+        let compressMenu = NSMenu(title: "Save Compressed Copy")
+        let compressActions: [(CompressionPreset, CommandPaletteActionID)] = [
+            (.screen, .compressScreen), (.balanced, .compressBalanced), (.print, .compressPrint),
+        ]
+        for (preset, action) in compressActions {
+            let quality = Int(preset.jpegQuality * 100)
+            compressMenu.addItem(paletteItem(
+                "\(preset.title) (\(preset.dotsPerInch) dpi, \(quality)% quality)…", action
+            ))
+        }
+        compressItem.submenu = compressMenu
+        documentMenu.addItem(compressItem)
         documentMenuItem.submenu = documentMenu
         mainMenu.addItem(documentMenuItem)
 
