@@ -88,4 +88,28 @@ extension AppTests {
         #expect(view.captureTopLeftScrollPosition()?.pageIndex == 3)
         controller.close()
     }
+
+    @Test("The bars and scroll bars match the page, whatever the Mac's appearance")
+    func barsMatchPage() async throws {
+        let fixture = try DocumentFixture()
+        let controller = try await fixture.openOnScreen()
+        let view = try pdfView(of: controller)
+        defer {
+            NSApp.appearance = nil
+            controller.close()
+        }
+        for mac in [NSAppearance.Name.aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: mac)
+            for theme in ColorTheme.allCases {
+                controller.setThemeOverride(theme)
+                let bars = try #require(view.superview).subviews.filter { $0 !== view }
+                #expect(bars.count >= 2)
+                for bar in bars {
+                    #expect(bar.effectiveAppearance.name == (theme == .dark ? .darkAqua : .aqua))
+                }
+                // Dark inverts this white page, and its scroll bars with it.
+                #expect(view.effectiveAppearance.name == .aqua)
+            }
+        }
+    }
 }

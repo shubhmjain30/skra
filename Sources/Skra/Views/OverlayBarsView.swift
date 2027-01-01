@@ -291,7 +291,7 @@ struct TopOverlayBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
@@ -318,7 +318,7 @@ struct BottomProgressBarView: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(.thickMaterial, in: Capsule())
                         .overlay(
                             Capsule()
                                 .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
@@ -363,7 +363,7 @@ struct BottomProgressBarView: View {
                     .font(.system(size: 10.5, weight: .regular))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
-                    .background(.ultraThinMaterial)
+                    .background(.thickMaterial)
 
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {

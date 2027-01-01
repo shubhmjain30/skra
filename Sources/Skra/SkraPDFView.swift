@@ -243,6 +243,8 @@ final class SkraPDFView: PDFView {
     private func syncBackgroundColor() {
         guard let engine = colorThemeEngine else { return }
         let palette = engine.palette(for: activeTheme)
+        // For the scroll bars. The Dark filters invert them along with the page.
+        appearance = NSAppearance(named: activeTheme == .dark && !hasActiveFilters ? .darkAqua : .aqua)
         if hasActiveFilters {
             // `PDFView.backgroundColor` paints inside `PDFScrollView`, which carries the
             // Core Image theme filters. Supply pre-filter white/off-white so the filtered

@@ -2098,6 +2098,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private func applyCurrentTheme() {
         let theme = effectiveTheme
         overlayModel.effectiveTheme = theme
+        // The bars let the page show through, so they must match it rather than the Mac's appearance.
+        readerContainerView.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
 
         // Until the saved position is restored, the view is still on the first page.
         let isDarkPage = resolveIsAlreadyDarkPage(
