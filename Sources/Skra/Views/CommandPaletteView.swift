@@ -66,21 +66,21 @@ private final class CommandPalettePanel: NSPanel {
 
 @MainActor
 final class CommandPalettePanelController: NSObject, NSWindowDelegate {
-    private let panel: CommandPalettePanel
-    private let model: CommandPaletteModel
+    /// Built when first shown, to keep launch fast.
+    private lazy var panel = makePanel()
+    private var hasPanel = false
+    private let model = CommandPaletteModel()
     private var isSuppressingResignDismiss: Bool = false
 
     var isVisible: Bool {
-        panel.isVisible
+        hasPanel && panel.isVisible
     }
 
     var onExecuteItem: ((CommandPaletteItem) -> Void)?
     var onDismissed: (() -> Void)?
 
-    override init() {
-        let model = CommandPaletteModel()
-        self.model = model
-
+    private func makePanel() -> CommandPalettePanel {
+        hasPanel = true
         let panel = CommandPalettePanel(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
             styleMask: [.borderless, .fullSizeContentView],
@@ -99,10 +99,6 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
         hosting.frame = panel.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 560, height: 420)
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
-
-        self.panel = panel
-        super.init()
-
         panel.delegate = self
 
         model.onExecuteItem = { [weak self] item in
@@ -111,6 +107,7 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
         model.onDismiss = { [weak self] in
             self?.dismiss(notifyDelegate: true)
         }
+        return panel
     }
 
     func present(
@@ -151,7 +148,7 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
     }
 
     func dismiss(notifyDelegate: Bool) {
-        guard panel.isVisible else { return }
+        guard isVisible else { return }
         isSuppressingResignDismiss = true
         panel.orderOut(nil)
         isSuppressingResignDismiss = false
@@ -161,6 +158,7 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
     }
 
     func close() {
+        guard hasPanel else { return }
         isSuppressingResignDismiss = true
         panel.delegate = nil
         panel.close()
@@ -176,7 +174,7 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         guard !isSuppressingResignDismiss else { return }
-        if panel.isVisible {
+        if isVisible {
             dismiss(notifyDelegate: false)
         }
     }

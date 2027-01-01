@@ -31,7 +31,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private let splitView: NSSplitView
     private let sidebarContainerView: NSView
     let sidebarModel: SidebarViewModel
-    private let sidebarHostingView: NSHostingView<SidebarView>
     private let readerContainerView: HoverTrackingContainerView
 
     let overlayModel: OverlayBarModel
@@ -39,7 +38,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private let bottomBarHostingView: VisibilityHitHostingView<BottomProgressBarView>
 
     let searchModel: SearchBarModel
-    private let searchBarHostingView: VisibilityHitHostingView<SearchBarView>
+    /// Built when search is first opened, to keep launch fast.
+    private var searchBarHostingView: VisibilityHitHostingView<SearchBarView>?
     private var searchBarTopConstraint: NSLayoutConstraint?
 
     private let commandPaletteController = CommandPalettePanelController()
@@ -247,10 +247,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         )
 
         self.searchModel = SearchBarModel()
-        self.searchBarHostingView = VisibilityHitHostingView(
-            rootView: SearchBarView(model: searchModel),
-            isInteractive: false
-        )
 
         self.sidebarModel = SidebarViewModel(
             fileURL: standardizedURL,
@@ -262,7 +258,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             colorThemeEngine: colorThemeEngine,
             pageImageScanner: pageImageScanner
         )
-        self.sidebarHostingView = NSHostingView(rootView: SidebarView(viewModel: sidebarModel))
         self.sidebarContainerView = NSView(frame: .zero)
         self.readerContainerView = HoverTrackingContainerView(frame: .zero)
         self.annotations = AnnotationController(pdfView: pdfView, container: readerContainerView)
@@ -352,15 +347,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         sidebarContainerView.autoresizingMask = [.height]
         sidebarContainerView.isHidden = true
 
-        sidebarHostingView.translatesAutoresizingMaskIntoConstraints = false
-        sidebarContainerView.addSubview(sidebarHostingView)
-        NSLayoutConstraint.activate([
-            sidebarHostingView.leadingAnchor.constraint(equalTo: sidebarContainerView.leadingAnchor),
-            sidebarHostingView.trailingAnchor.constraint(equalTo: sidebarContainerView.trailingAnchor),
-            sidebarHostingView.topAnchor.constraint(equalTo: sidebarContainerView.topAnchor),
-            sidebarHostingView.bottomAnchor.constraint(equalTo: sidebarContainerView.bottomAnchor),
-        ])
-
         // Trailing pane: readerContainerView (HoverTrackingContainerView)
         readerContainerView.frame = initialBounds
         readerContainerView.autoresizingMask = [.width, .height]
@@ -384,20 +370,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         topBarHostingView.isInteractive = overlayModel.isTopBarVisible
         bottomBarHostingView.translatesAutoresizingMaskIntoConstraints = false
 
-        searchBarHostingView.translatesAutoresizingMaskIntoConstraints = false
-        searchBarHostingView.isInteractive = false
-        searchBarHostingView.isHidden = true
-
         readerContainerView.addSubview(pdfView)
         readerContainerView.addSubview(bottomBarHostingView)
         readerContainerView.addSubview(topBarHostingView)
-        readerContainerView.addSubview(searchBarHostingView)
-
-        let topConstraint = searchBarHostingView.topAnchor.constraint(
-            equalTo: readerContainerView.topAnchor,
-            constant: overlayModel.isTopBarVisible ? 54 : 14
-        )
-        searchBarTopConstraint = topConstraint
 
         NSLayoutConstraint.activate([
             pdfView.leadingAnchor.constraint(equalTo: readerContainerView.leadingAnchor),
@@ -412,12 +387,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             bottomBarHostingView.leadingAnchor.constraint(equalTo: readerContainerView.leadingAnchor),
             bottomBarHostingView.trailingAnchor.constraint(equalTo: readerContainerView.trailingAnchor),
             bottomBarHostingView.bottomAnchor.constraint(equalTo: readerContainerView.bottomAnchor),
-
-            searchBarHostingView.trailingAnchor.constraint(
-                equalTo: readerContainerView.trailingAnchor,
-                constant: -14
-            ),
-            topConstraint,
         ])
 
         splitView.addArrangedSubview(sidebarContainerView)
@@ -710,6 +679,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         setSidebarVisible(true)
     }
 
+    /// Built when first shown, since it is closed at launch and takes time to create.
+    private func installSidebarIfNeeded() {
+        guard sidebarContainerView.subviews.isEmpty else { return }
+        let hosting = NSHostingView(rootView: SidebarView(viewModel: sidebarModel))
+        hosting.frame = sidebarContainerView.bounds
+        hosting.autoresizingMask = [.width, .height]
+        sidebarContainerView.addSubview(hosting)
+    }
+
     func setSidebarVisible(_ visible: Bool) {
         if !visible {
             sidebarModel.clearRenameState()
@@ -721,6 +699,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
 
         if visible {
+            installSidebarIfNeeded()
             sidebarContainerView.isHidden = false
             splitView.adjustSubviews()
             let maxWidth = max(220.0, min(420.0, splitView.bounds.width * 0.45))
@@ -1069,6 +1048,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     // MARK: - Search (Off-Main-Thread via DocumentSearchEngine)
 
+    private func installSearchBar() -> VisibilityHitHostingView<SearchBarView> {
+        if let searchBarHostingView { return searchBarHostingView }
+        let bar = VisibilityHitHostingView(rootView: SearchBarView(model: searchModel), isInteractive: false)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        readerContainerView.addSubview(bar, positioned: .above, relativeTo: topBarHostingView)
+        let top = bar.topAnchor.constraint(
+            equalTo: readerContainerView.topAnchor,
+            constant: overlayModel.isTopBarVisible ? 54 : 14
+        )
+        NSLayoutConstraint.activate([
+            top, bar.trailingAnchor.constraint(equalTo: readerContainerView.trailingAnchor, constant: -14),
+        ])
+        searchBarTopConstraint = top
+        searchBarHostingView = bar
+        return bar
+    }
+
     func openSearchBar() {
         if commandPaletteController.isVisible {
             commandPaletteController.dismiss(notifyDelegate: false)
@@ -1083,8 +1079,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
 
         searchModel.isVisible = true
-        searchBarHostingView.isInteractive = true
-        searchBarHostingView.isHidden = false
+        let searchBar = installSearchBar()
+        searchBar.isInteractive = true
+        searchBar.isHidden = false
         searchModel.focusRequestToken += 1
 
         if !searchModel.queryText.isEmpty && searchModel.matches.isEmpty && !searchModel.isSearching {
@@ -1122,8 +1119,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         searchModel.currentMatchIndex = 0
         searchModel.isTruncated = false
         searchModel.errorMessage = nil
-        searchBarHostingView.isInteractive = false
-        searchBarHostingView.isHidden = true
+        searchBarHostingView?.isInteractive = false
+        searchBarHostingView?.isHidden = true
 
         clearSearchHighlights()
 

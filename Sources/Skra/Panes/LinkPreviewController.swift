@@ -11,7 +11,7 @@ final class LinkPreviewController {
 
     private let pdfView: SkraPDFView
     private let engine: ColorThemeEngine
-    private let ciContext = CIContext(options: nil)
+    private lazy var ciContext = CIContext(options: nil)
     private var hoveredLink: PDFAnnotation?
     private var showTask: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
