@@ -115,7 +115,7 @@ struct LibraryView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 36, alignment: .trailing)
             } else {
-                Text("\(entry.file.pageCount) pages")
+                Text("\(entry.file.pageCount) page\(entry.file.pageCount == 1 ? "" : "s")")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
