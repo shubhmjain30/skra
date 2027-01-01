@@ -64,7 +64,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var hasReplacedPages: Bool = false
     private var textRecognitionTask: Task<Void, Never>?
     private(set) var organizer: PageOrganizerModel?
-    /// PDFs that pages were inserted from, which PDFKit still reads those pages from.
+    /// PDFs that pages were inserted from. PDFKit still reads the pages from them, and can crash without them.
     private var insertedDocuments: [PDFDocument] = []
     private var diskRevision: FileRevision?
     private var fileBookmark: Data?
@@ -2363,6 +2363,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 ReplacementPage(index: replacement.index, page: $0, owner: pdfDocument)
             }
         }
+        insertedDocuments += replacements.map(\.owner).filter { $0 !== pdfDocument }
         updateCropBoxes {
             for replacement in replacements {
                 pdfDocument.replacePage(at: replacement.index, with: replacement.page)
