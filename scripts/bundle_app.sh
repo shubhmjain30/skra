@@ -41,6 +41,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BINARY_PATH" "$MACOS_DIR/Skra"
 chmod +x "$MACOS_DIR/Skra"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+cp "$ROOT_DIR/LICENSE" "$RESOURCES_DIR/LICENSE"
 
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
@@ -73,6 +74,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2027 shubhmjain30. Free software under the GNU GPL, version 3.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
