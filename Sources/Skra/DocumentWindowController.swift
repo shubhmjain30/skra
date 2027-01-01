@@ -43,6 +43,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private let commandPaletteController = CommandPalettePanelController()
     let annotations: AnnotationController
+    let splitPane: SplitPaneController
 
     private var navigationHistory: NavigationHistory
     private var shortcutEngine = KeyboardShortcutEngine()
@@ -256,6 +257,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         self.sidebarContainerView = NSView(frame: .zero)
         self.readerContainerView = HoverTrackingContainerView(frame: .zero)
         self.annotations = AnnotationController(pdfView: pdfView, container: readerContainerView)
+        self.splitPane = SplitPaneController(reader: readerContainerView)
         self.splitView = NSSplitView(frame: .zero)
 
         let window = NSWindow(
@@ -408,7 +410,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         ])
 
         splitView.addArrangedSubview(sidebarContainerView)
-        splitView.addArrangedSubview(readerContainerView)
+        splitView.addArrangedSubview(splitPane.splitView)
         window.contentView = splitView
         splitView.adjustSubviews()
     }
@@ -562,11 +564,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
 
         // Annotations
-        annotations.onChange = { [weak self] in
-            self?.annotationsDidChange()
+        annotations.onChange = { [weak self] pages in
+            guard let self else { return }
+            self.annotationsDidChange()
+            self.splitPane.copyAnnotations(from: pages, of: self.pdfDocument)
         }
         annotations.onStatus = { [weak self] text in
             self?.showTransientStatusBadge(text)
+        }
+
+        // Split view
+        splitPane.makeCopy = { [weak self] in
+            self?.makeUntrimmedCopy()
+        }
+        splitPane.onExternalLink = { [weak self] url in
+            self?.handleExternalLinkClick(url)
+        }
+        splitPane.onLayoutChange = { [weak self] in
+            self?.pdfView.refreshPhotoOverlay()
         }
 
         // Command palette
@@ -730,7 +745,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     func splitView(_ splitView: NSSplitView, shouldAdjustSizeOfSubview view: NSView) -> Bool {
-        view === readerContainerView
+        view !== sidebarContainerView
     }
 
     func splitViewDidResizeSubviews(_ notification: Notification) {
@@ -750,6 +765,55 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             }
         }
         pdfView.refreshPhotoOverlay()
+    }
+
+    // MARK: - Split View
+
+    private var referencePaneStyle: ReferencePane.Style {
+        ReferencePane.Style(
+            theme: effectiveTheme,
+            isAlreadyDarkPage: resolveIsAlreadyDarkPage(for: currentPageIndex()),
+            preservePhotos: readingState.preservePhotos,
+            documentKey: fingerprint,
+            engine: colorThemeEngine,
+            scanner: pageImageScanner
+        )
+    }
+
+    /// The view the user last clicked in, for commands that apply to either half of a split.
+    private var focusedPDFView: SkraPDFView {
+        if let pane = splitPane.pane,
+           let focused = window?.firstResponder as? NSView,
+           focused.isDescendant(of: pane)
+        {
+            return pane.pdfView
+        }
+        return pdfView
+    }
+
+    func openSplit(sideBySide: Bool) {
+        guard !pdfDocument.isLocked else {
+            NSSound.beep()
+            return
+        }
+        splitPane.open(at: currentNavigationLocation(), sideBySide: sideBySide, style: referencePaneStyle)
+    }
+
+    func pinRegion() {
+        guard !pdfDocument.isLocked else {
+            NSSound.beep()
+            return
+        }
+        annotations.pickRegion(hint: "Drag around what to keep in view") { [weak self] page, rect in
+            guard let self else { return }
+            self.splitPane.pin(rect, pageIndex: self.pdfDocument.index(for: page), style: self.referencePaneStyle)
+        }
+    }
+
+    private func makeUntrimmedCopy() -> PDFDocument? {
+        guard !pdfDocument.isLocked, let copy = pdfDocument.copy() as? PDFDocument else { return nil }
+        marginCropEngine.restoreOriginalCropBoxes(originalCropBoxes, on: copy)
+        return copy
     }
 
     // MARK: - Navigation History & Jumps
@@ -1393,7 +1457,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     /// Executes a `CommandPaletteActionID` and returns `true` if focus should be restored to `pdfView`.
-    private func executePaletteAction(_ actionID: CommandPaletteActionID) -> Bool {
+    @discardableResult
+    func executePaletteAction(_ actionID: CommandPaletteActionID) -> Bool {
         switch actionID {
         case .themeLight:
             setThemeOverride(.light)
@@ -1491,6 +1556,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .exportNotes:
             annotations.exportNotes()
             return false
+        case .splitSideBySide:
+            openSplit(sideBySide: true)
+            return true
+        case .splitStacked:
+            openSplit(sideBySide: false)
+            return true
+        case .pinRegion:
+            pinRegion()
+            return false
+        case .closeSplit:
+            splitPane.close()
+            return true
         case .saveDocument:
             saveDocument()
             return true
@@ -1633,16 +1710,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private func executeShortcutAction(_ action: ShortcutAction) {
         switch action {
         case .scrollDown:
-            pdfView.smoothScrollVertically(byPoints: 120.0)
+            focusedPDFView.smoothScrollVertically(byPoints: 120.0)
         case .scrollUp:
-            pdfView.smoothScrollVertically(byPoints: -120.0)
+            focusedPDFView.smoothScrollVertically(byPoints: -120.0)
         case .previousPage:
-            if pdfView.canGoToPreviousPage {
-                pdfView.goToPreviousPage(nil)
+            if focusedPDFView.canGoToPreviousPage {
+                focusedPDFView.goToPreviousPage(nil)
             }
         case .nextPage:
-            if pdfView.canGoToNextPage {
-                pdfView.goToNextPage(nil)
+            if focusedPDFView.canGoToNextPage {
+                focusedPDFView.goToNextPage(nil)
             }
         case .search:
             openSearchBar()
@@ -1922,25 +1999,25 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     func zoomIn() {
-        pdfView.autoScales = false
-        pdfView.zoomIn(nil)
+        focusedPDFView.autoScales = false
+        focusedPDFView.zoomIn(nil)
         scheduleDebouncedSave()
     }
 
     func zoomOut() {
-        pdfView.autoScales = false
-        pdfView.zoomOut(nil)
+        focusedPDFView.autoScales = false
+        focusedPDFView.zoomOut(nil)
         scheduleDebouncedSave()
     }
 
     func zoomActualSize() {
-        pdfView.autoScales = false
-        pdfView.scaleFactor = 1.0
+        focusedPDFView.autoScales = false
+        focusedPDFView.scaleFactor = 1.0
         scheduleDebouncedSave()
     }
 
     func zoomToFit() {
-        pdfView.autoScales = true
+        focusedPDFView.autoScales = true
         scheduleDebouncedSave()
     }
 
@@ -1958,6 +2035,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             isAlreadyDarkPage: isDarkPage,
             preservePhotos: readingState.preservePhotos
         )
+        splitPane.pane?.apply(referencePaneStyle)
 
         sidebarModel.updateRenderingStyle(
             documentKey: fingerprint,
@@ -2122,12 +2200,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     /// Prints a copy, so trimmed margins are printed in full and unsaved edits are included.
     func makePrintOperation(printInfo: NSPrintInfo = .shared) -> NSPrintOperation? {
         commitFieldEditing()
-        guard !pdfDocument.isLocked, pdfDocument.allowsPrinting,
-              let copy = pdfDocument.copy() as? PDFDocument
-        else {
-            return nil
-        }
-        marginCropEngine.restoreOriginalCropBoxes(originalCropBoxes, on: copy)
+        guard pdfDocument.allowsPrinting, let copy = makeUntrimmedCopy() else { return nil }
         let operation = copy.printOperation(for: printInfo, scalingMode: .pageScaleDownToFit, autoRotate: true)
         operation?.jobTitle = documentTitle
         return operation

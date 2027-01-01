@@ -97,6 +97,8 @@ final class SkraPDFView: PDFView {
     var onExternalLinkRequest: ((URL) -> Void)?
     var onFormReset: (() -> Void)?
     var onKeyDown: ((NSEvent) -> Bool)?
+    /// Ignores clicks on form fields, for views whose edits would not be saved.
+    var isReadOnly = false
 
     private var activeTheme: ColorTheme = .light
     private var isAlreadyDarkPage: Bool = false
@@ -439,6 +441,18 @@ final class SkraPDFView: PDFView {
             }
         }
         scrollView.reflectScrolledClipView(clipView)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if isReadOnly {
+            let point = convert(event.locationInWindow, from: nil)
+            if let page = page(for: point, nearest: false),
+               page.annotation(at: convert(point, to: page))?.type == "Widget"
+            {
+                return
+            }
+        }
+        super.mouseDown(with: event)
     }
 
     // MARK: - Keyboard & Trackpad Paged Navigation

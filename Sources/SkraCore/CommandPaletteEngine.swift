@@ -432,6 +432,14 @@ public enum CommandPaletteEngine {
             return ("Draw New Signature…", nil, ["sign", "change", "annotate"])
         case .exportNotes:
             return ("Export Notes…", "⌃⌘E", ["markdown", "annotate", "highlights"])
+        case .splitSideBySide:
+            return ("Split View Side by Side", "⌃⌘\\", ["two", "pane", "reference"])
+        case .splitStacked:
+            return ("Split View Stacked", "⌥⌘\\", ["two", "pane", "reference"])
+        case .pinRegion:
+            return ("Pin Region…", "⌃⌘P", ["figure", "table", "reference", "pane"])
+        case .closeSplit:
+            return ("Close Split View", nil, ["pane", "unpin"])
         case .printDocument:
             return ("Print…", "⌘P", ["paper", "printer"])
         case .saveDocument:

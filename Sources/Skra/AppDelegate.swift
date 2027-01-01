@@ -643,6 +643,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         viewMenu.addItem(.separator())
 
+        viewMenu.addItem(paletteItem("Split Side by Side", .splitSideBySide, "\\", [.command, .control]))
+        viewMenu.addItem(paletteItem("Split Stacked", .splitStacked, "\\", [.command, .option]))
+        viewMenu.addItem(paletteItem("Pin Region…", .pinRegion, "p", [.command, .control]))
+        viewMenu.addItem(paletteItem("Close Split View", .closeSplit))
+
+        viewMenu.addItem(.separator())
+
         // Theme submenu
         let themeMenuItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
         let themeSubmenu = NSMenu(title: "Theme")
@@ -870,6 +877,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.windowsMenu = windowMenu
     }
 
+    /// A menu item that runs the same action as the command palette.
+    private func paletteItem(
+        _ title: String,
+        _ action: CommandPaletteActionID,
+        _ key: String = "",
+        _ modifiers: NSEvent.ModifierFlags = .command
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(runPaletteAction(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        item.representedObject = action
+        item.target = self
+        return item
+    }
+
+    @objc func runPaletteAction(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? CommandPaletteActionID else { return }
+        activeDocumentController()?.executePaletteAction(action)
+    }
+
     // MARK: - Menu Actions
 
     @objc func openSettings(_ sender: Any?) {
@@ -1085,6 +1111,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
              #selector(openGoToPage(_:)),
              #selector(showBookmarksSidebar(_:)):
             menuItem.state = .off
+            return controller != nil
+
+        case #selector(runPaletteAction(_:)):
+            menuItem.state = .off
+            if menuItem.representedObject as? CommandPaletteActionID == .closeSplit {
+                return controller?.splitPane.isOpen == true
+            }
             return controller != nil
 
         case #selector(findNextInCurrentDocument(_:)),

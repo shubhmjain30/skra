@@ -15,8 +15,8 @@ final class AnnotationController: NSObject {
 
     static let signatureURL = URL.applicationSupportDirectory.appending(path: "Skra/signature.json")
 
-    /// Called after any change to the document's annotations.
-    var onChange: (() -> Void)?
+    /// Called with the affected pages after any change to the document's annotations.
+    var onChange: (([PDFPage]) -> Void)?
     var onStatus: ((String) -> Void)?
     /// The current search hit, which PDFKit reports as a selection but the user did not make.
     var searchSelection: PDFSelection?
@@ -208,7 +208,8 @@ final class AnnotationController: NSObject {
         }
     }
 
-    private func pickRegion(hint: String, then use: @escaping (PDFPage, CGRect) -> Void) {
+    /// Lets the user drag out a rectangle, then passes on its page and page coordinates.
+    func pickRegion(hint: String, then use: @escaping (PDFPage, CGRect) -> Void) {
         hideSelectionBar()
         endRegionPicking()
         let picker = RegionPickerView(frame: pdfView.frame)
@@ -282,7 +283,7 @@ final class AnnotationController: NSObject {
         for page in pages {
             pdfView.annotationsChanged(on: page)
         }
-        onChange?()
+        onChange?(pages)
     }
 
     private func canAnnotate() -> Bool {
