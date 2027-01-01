@@ -138,6 +138,8 @@ extension AppTests {
         // Reopening on the dark page must get it right at once.
         let reopened = try await fixture.openOnScreen()
         let reopenedView = try pdfView(of: reopened)
+        let shown = try #require(reopenedView.currentPage)
+        #expect(reopenedView.document?.index(for: shown) == 4)
         #expect(reopenedView.internalScrollView?.contentFilters.isEmpty == true)
         reopened.close()
     }
