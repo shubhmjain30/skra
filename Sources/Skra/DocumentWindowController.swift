@@ -671,6 +671,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 self.isRestoringState = false
                 self.countWords()
                 if self.effectiveTheme == .dark {
+                    // PDFKit can report the new page late, and page changes are ignored while restoring.
+                    self.applyCurrentTheme()
                     self.detectDarkPagesNearby()
                 }
                 self.trackVisibleFormFields()

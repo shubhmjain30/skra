@@ -163,7 +163,7 @@ struct PDFOutlineExtractorTests {
         #expect(branch1.map(\.depth) == Array(1...32))
         #expect(branch1.first?.title == "D1")
         #expect(branch1.last?.title == "D32")
-        #expect(!items.contains(where: { $0.title == "D33" || $0.title == "D34" || $0.title == "D35" }))
+        #expect(!items.contains(where: { ["D33", "D34", "D35"].contains($0.title) }))
 
         let lastItem = try #require(items.last)
         #expect(lastItem.title == "ContainerLeaf32")

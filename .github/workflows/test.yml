@@ -14,5 +14,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: swift test
+      # Together on Xcode 26, both targets share a process, and one run ended before every test reported.
+      - run: swift test --filter SkraCoreTests
+      - run: swift test --filter SkraTests
       - run: ./scripts/bundle_app.sh
