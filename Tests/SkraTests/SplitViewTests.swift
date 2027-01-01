@@ -53,4 +53,36 @@ extension AppTests {
         #expect(main.document?.page(at: 1)?.bounds(for: .cropBox).width == 612)
         controller.close()
     }
+
+    @Test("Resting on a link previews its target, which opens in the split view")
+    func linkPreview() async throws {
+        let fixture = try DocumentFixture()
+        try linkedPDF(pageCount: 5).write(to: fixture.fileURL)
+        let controller = try await fixture.openOnScreen()
+        let main = try pdfView(of: controller)
+        let page = try #require(main.document?.page(at: 0))
+        let preview = controller.linkPreview
+
+        preview.pointerMoved(to: main.convert(CGPoint(x: 300, y: 300), from: page))
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(preview.panel == nil)
+
+        preview.pointerMoved(to: main.convert(CGPoint(x: 100, y: 700), from: page))
+        #expect(preview.panel == nil)
+        try await Task.sleep(for: .milliseconds(400))
+        let content = try #require(preview.panel?.contentView)
+        #expect(content.accessibilityPerformPress())
+        #expect(preview.panel == nil)
+        #expect(controller.splitPane.pane?.pdfView.captureTopLeftScrollPosition()?.pageIndex == 4)
+        controller.close()
+    }
+
+    @Test("The preview starts at the target and stays on the page")
+    func previewRegion() {
+        let box = CGRect(x: 0, y: 0, width: 600, height: 800)
+        func region(_ y: CGFloat) -> CGRect { LinkPreviewController.previewRegion(cropBox: box, pointY: y) }
+        #expect(region(500) == CGRect(x: 0, y: 314, width: 600, height: 200))
+        #expect(region(50) == CGRect(x: 0, y: 0, width: 600, height: 200))
+        #expect(region(.greatestFiniteMagnitude) == CGRect(x: 0, y: 600, width: 600, height: 200))
+    }
 }

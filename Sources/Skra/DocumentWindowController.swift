@@ -44,6 +44,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private let commandPaletteController = CommandPalettePanelController()
     let annotations: AnnotationController
     let splitPane: SplitPaneController
+    let linkPreview: LinkPreviewController
 
     private var navigationHistory: NavigationHistory
     private var shortcutEngine = KeyboardShortcutEngine()
@@ -258,6 +259,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         self.readerContainerView = HoverTrackingContainerView(frame: .zero)
         self.annotations = AnnotationController(pdfView: pdfView, container: readerContainerView)
         self.splitPane = SplitPaneController(reader: readerContainerView)
+        self.linkPreview = LinkPreviewController(pdfView: pdfView, engine: colorThemeEngine)
         self.splitView = NSSplitView(frame: .zero)
 
         let window = NSWindow(
@@ -359,6 +361,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
         readerContainerView.onMouseExited = { [weak self] in
             self?.scheduleTopBarAutoHide(delaySeconds: 0.8)
+            self?.linkPreview.scheduleHide()
         }
 
         pdfView.translatesAutoresizingMaskIntoConstraints = false
@@ -582,6 +585,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
         splitPane.onLayoutChange = { [weak self] in
             self?.pdfView.refreshPhotoOverlay()
+        }
+
+        // Link previews
+        linkPreview.theme = { [weak self] in
+            self?.effectiveTheme ?? .light
+        }
+        linkPreview.onOpen = { [weak self] location in
+            guard let self else { return }
+            self.splitPane.open(at: location, style: self.referencePaneStyle)
         }
 
         // Command palette
@@ -1645,6 +1657,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     private func handlePDFKeyDown(_ event: NSEvent) -> Bool {
+        linkPreview.hide()
         let characters = event.characters ?? ""
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         var modifiers: KeyModifierFlags = []
@@ -2434,6 +2447,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     @objc private func handleScrollBoundsChanged(_ notification: Notification) {
         annotations.hideSelectionBar()
+        linkPreview.hide()
         scheduleDebouncedSave()
     }
 
@@ -2526,6 +2540,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     private func handleMouseMoved(at pointInContainer: NSPoint) {
+        linkPreview.pointerMoved(to: pdfView.convert(pointInContainer, from: readerContainerView))
         let containerHeight = readerContainerView.bounds.height
         guard containerHeight > 0 else { return }
         let distanceFromTop = containerHeight - pointInContainer.y
@@ -2594,6 +2609,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     // MARK: - NSWindowDelegate
 
     func windowDidResignKey(_ notification: Notification) {
+        linkPreview.hide()
         shortcutEngine.reset()
         clearPendingPrefixBadgeIfNeeded()
     }
@@ -2619,6 +2635,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     func windowWillClose(_ notification: Notification) {
         isClosing = true
+        linkPreview.hide()
         autoHideTopBarTask?.cancel()
         autoHideTopBarTask = nil
         searchTask?.cancel()
