@@ -250,6 +250,16 @@ struct ReadingProgressCalculatorTests {
             }
         }
 
+        // Counted separately: no estimate until the counts arrive, then the same one on every page.
+        let deferred = ReadingProgressIndex(document: doc)
+        #expect(deferred.snapshot(currentPageIndex: 3, countingWords: false)?.estimatedMinutesRemaining == nil)
+        #expect(deferred.snapshot(currentPageIndex: 3, countingWords: false)?.chapterTitle == "Chapter 1")
+        deferred.setWordCounts(ReadingProgressCalculator.wordCounts(in: doc))
+        for pageIdx in 0..<doc.pageCount {
+            #expect(deferred.snapshot(currentPageIndex: pageIdx, countingWords: false)
+                == index.snapshot(currentPageIndex: pageIdx))
+        }
+
         // Repeat query to confirm cached path remains identical
         #expect(index.snapshot(currentPageIndex: 12, wordsPerMinute: 220)?.chapterTitle == "Chapter 2")
         #expect(index.snapshot(currentPageIndex: 40, wordsPerMinute: 220)?.chapterTitle == "Depth 32")

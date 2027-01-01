@@ -25,6 +25,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private let pdfDocument: PDFDocument
     private let progressIndex: ReadingProgressIndex
+    private var wordCountTask: Task<Void, Never>?
     private let pdfView: SkraPDFView
 
     private let splitView: NSSplitView
@@ -33,7 +34,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private let sidebarHostingView: NSHostingView<SidebarView>
     private let readerContainerView: HoverTrackingContainerView
 
-    private let overlayModel: OverlayBarModel
+    let overlayModel: OverlayBarModel
     private let topBarHostingView: VisibilityHitHostingView<TopOverlayBarView>
     private let bottomBarHostingView: VisibilityHitHostingView<BottomProgressBarView>
 
@@ -213,7 +214,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         let effectiveTheme = initialState.themeOverride ?? preferences.defaultTheme
         let initialSnapshot = self.progressIndex.snapshot(
             currentPageIndex: initialState.pageIndex,
-            wordsPerMinute: preferences.wordsPerMinute
+            wordsPerMinute: preferences.wordsPerMinute,
+            countingWords: false
         )
 
         self.overlayModel = OverlayBarModel(
@@ -689,6 +691,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.isClosing else { return }
                 self.isRestoringState = false
+                self.countWords()
                 self.trackVisibleFormFields()
                 self.pdfView.refreshPhotoOverlay()
                 self.restoreFocusToPDFView()
@@ -2228,6 +2231,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             cachedPageTexts = nil
             pageTextsGeneration &+= 1
             progressIndex.invalidate()
+            countWords()
             navigationHistory.pruneOutOfRange(pageCount: pdfDocument.pageCount)
             syncNavigationOverlayState()
             reloadDocumentMetadata(reloadThumbnailDocument: true)
@@ -2332,6 +2336,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         cachedPageTexts = nil
         pageTextsGeneration &+= 1
         progressIndex.invalidate()
+        countWords()
         pageImageScanner.clearCache(forDocumentKey: fingerprint)
         reloadDocumentMetadata(reloadThumbnailDocument: true)
         updateProgressSnapshot()
@@ -2806,8 +2811,26 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         let index = currentPageIndex()
         overlayModel.progressSnapshot = progressIndex.snapshot(
             currentPageIndex: index,
-            wordsPerMinute: appPreferences.wordsPerMinute
+            wordsPerMinute: appPreferences.wordsPerMinute,
+            countingWords: false
         )
+    }
+
+    /// Fills in the "minutes left" estimate. Reading page text is too slow for the main thread.
+    private func countWords() {
+        wordCountTask?.cancel()
+        guard !pdfDocument.isLocked else { return }
+        let copy = makeUnlockedCopy()
+        let url = fileURL
+        wordCountTask = Task { [weak self] in
+            let work = Task.detached(priority: .utility) {
+                (copy?.document ?? PDFDocument(url: url)).map(ReadingProgressCalculator.wordCounts(in:)) ?? [:]
+            }
+            let counts = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            self.progressIndex.setWordCounts(counts)
+            self.updateProgressSnapshot()
+        }
     }
 
     @objc private func handleMenuDidBeginTracking(_ notification: Notification) {

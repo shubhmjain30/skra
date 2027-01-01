@@ -40,9 +40,19 @@ public final class ReadingProgressIndex: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Supplies counts from `ReadingProgressCalculator.wordCounts(in:)`.
+    public func setWordCounts(_ counts: [Int: Int]) {
+        lock.lock()
+        cachedPageWordCounts = counts
+        lock.unlock()
+    }
+
+    /// - Parameter countingWords: `false` leaves out the time estimate unless the counts it needs are
+    ///   known, because reading the text of many pages is slow.
     public func snapshot(
         currentPageIndex: Int,
-        wordsPerMinute: Int = 220
+        wordsPerMinute: Int = 220,
+        countingWords: Bool = true
     ) -> ReadingProgressSnapshot? {
         lock.lock()
         defer { lock.unlock() }
@@ -72,7 +82,10 @@ public final class ReadingProgressIndex: @unchecked Sendable {
         let progressFraction =
             totalPages == 1 ? 1.0 : Double(currentPageIndex + 1) / Double(totalPages)
 
-        let estimatedMinutesRemaining = ReadingProgressCalculator.estimateMinutesRemaining(
+        let canEstimate = countingWords || ReadingProgressCalculator
+            .pagesToCount(totalPages: totalPages, currentPageIndex: currentPageIndex)
+            .allSatisfy { cachedPageWordCounts[$0] != nil }
+        let estimatedMinutesRemaining = !canEstimate ? nil : ReadingProgressCalculator.estimateMinutesRemaining(
             totalPages: totalPages,
             currentPageIndex: currentPageIndex,
             wordsPerMinute: wordsPerMinute
@@ -110,6 +123,29 @@ public enum ReadingProgressCalculator {
         )
     }
 
+    /// Counts for every page that an estimate can need, whatever page the reader is on.
+    public static func wordCounts(in document: PDFDocument) -> [Int: Int] {
+        let total = document.pageCount
+        guard total > 0 else { return [:] }
+        let pages = Set(pagesToCount(totalPages: total, currentPageIndex: 0))
+            .union(max(0, total - maxWordSamplePages)..<total)
+        var counts: [Int: Int] = [:]
+        for page in pages {
+            if Task.isCancelled { break }
+            counts[page] = autoreleasepool { wordCount(in: document, pageIndex: page) }
+        }
+        return counts
+    }
+
+    /// The remaining pages, or if there are many, a sample that is the same wherever the reader is,
+    /// so that counts stay cached between page turns.
+    fileprivate static func pagesToCount(totalPages: Int, currentPageIndex: Int) -> [Int] {
+        if totalPages - 1 - currentPageIndex <= maxWordSamplePages {
+            return Array((currentPageIndex + 1)..<max(totalPages, currentPageIndex + 1))
+        }
+        return (0..<maxWordSamplePages).map { ($0 * (totalPages - 1)) / (maxWordSamplePages - 1) }
+    }
+
     fileprivate static func wordCount(in document: PDFDocument, pageIndex: Int) -> Int {
         guard let text = document.page(at: pageIndex)?.string else { return 0 }
         return text.split(whereSeparator: \.isWhitespace).count
@@ -126,22 +162,13 @@ public enum ReadingProgressCalculator {
             return 0
         }
 
+        let words = pagesToCount(totalPages: totalPages, currentPageIndex: currentPageIndex)
+            .reduce(0) { $0 + wordCountForPage($1) }
         let remainingWords: Double
         if remainingPages <= maxWordSamplePages {
-            var totalWords = 0
-            for idx in (currentPageIndex + 1)..<totalPages {
-                totalWords += wordCountForPage(idx)
-            }
-            remainingWords = Double(totalWords)
+            remainingWords = Double(words)
         } else {
-            // Sample the same pages wherever the reader is, so counts stay cached between page turns.
-            var sampledWordSum = 0
-            for i in 0..<maxWordSamplePages {
-                sampledWordSum += wordCountForPage((i * (totalPages - 1)) / (maxWordSamplePages - 1))
-            }
-            remainingWords =
-                Double(sampledWordSum)
-                * (Double(remainingPages) / Double(maxWordSamplePages))
+            remainingWords = Double(words) * (Double(remainingPages) / Double(maxWordSamplePages))
         }
 
         if remainingWords == 0 {
