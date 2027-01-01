@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Tabs from the last session whose disk is not connected, kept so they can reopen later.
     private var unavailableTabs: [OpenTabEntry] = []
     private var isTerminating: Bool = false
+    private var isCheckingForUpdates: Bool = false
+    private static let downloadPage = URL(string: "https://github.com/shubhmjain30/skra/releases/latest")!
 
     override init() {
         let dbURL = Self.defaultDatabaseURL()
@@ -502,6 +504,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         continueReadingViewModel?.updateDefaultTheme(updated.defaultTheme)
     }
 
+    // MARK: - Updates
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        Task {
+            defer { isCheckingForUpdates = false }
+            let answer: Result<Data, any Error>
+            do {
+                let url = URL(string: "https://api.github.com/repos/shubhmjain30/skra/releases/latest")!
+                let session = URLSession(configuration: .ephemeral)
+                defer { session.finishTasksAndInvalidate() }
+                answer = .success(try await session.data(from: url).0)
+            } catch {
+                answer = .failure(error)
+            }
+            let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+            if Self.presentUpdateResult(answer, current: current) {
+                NSWorkspace.shared.open(Self.downloadPage)
+            }
+        }
+    }
+
+    /// Returns whether the user chose to open the download page.
+    static func presentUpdateResult(_ answer: Result<Data, any Error>, current: String) -> Bool {
+        let alert = NSAlert()
+        do {
+            if let version = try UpdateCheck.newerVersion(in: answer.get(), than: current) {
+                alert.messageText = "Skra \(version) is available"
+                alert.informativeText = "You have Skra \(current). To update, download the new version, quit Skra, "
+                    + "and replace the copy in Applications."
+                alert.addButton(withTitle: "Open Download Page")
+                alert.addButton(withTitle: "Not Now")
+                return NSAlert.present(alert) == .alertFirstButtonReturn
+            }
+            alert.messageText = "Skra is up to date"
+            alert.informativeText = "You have Skra \(current), the latest version."
+        } catch {
+            alert.alertStyle = .warning
+            alert.messageText = "Could not check for updates"
+            alert.informativeText = error is DecodingError
+                ? "GitHub gave an unexpected answer. Try again later."
+                : error.localizedDescription
+        }
+        alert.addButton(withTitle: "OK")
+        _ = NSAlert.present(alert)
+        return false
+    }
+
     // MARK: - Menu Bar Setup
 
     private func setupMainMenu() {
@@ -515,6 +566,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
+        let updateItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        updateItem.target = self
+        appMenu.addItem(updateItem)
         appMenu.addItem(.separator())
 
         let settingsItem = NSMenuItem(

@@ -8,7 +8,7 @@ A free, native PDF reader for macOS. It opens fast and stays out of the way, wit
 
 <img src="docs/images/dark.png" alt="A PDF in Dark mode, with its contents in the sidebar and a photo in its original colors">
 
-- No account, no telemetry, no AI. Skra itself makes no network requests.
+- No account, no telemetry, no AI. Skra goes online only when you choose **Check for Updates…**, to ask GitHub for the latest version.
 - Your PDFs stay ordinary files where you left them. Highlights and notes are saved as standard PDF annotations.
 
 ## Features
@@ -81,7 +81,7 @@ The single-key shortcuts can be changed in Settings.
 - Page organizer changes and recognized text cannot be undone once saved. Try them on a copy first.
 - The second half of a split view is for reading only.
 - The library looks for changed files when Skra starts, when you return to it and when you open the library, not continuously.
-- There are no automatic updates.
+- Updates are not automatic. Choose **Skra → Check for Updates…** to see if there is a new version.
 
 ## Your data
 
