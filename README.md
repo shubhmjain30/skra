@@ -6,6 +6,8 @@ A free, native PDF reader for macOS. It opens fast and stays out of the way, wit
 
 *Skrá* is Old Norse and Icelandic for a parchment scroll or written document.
 
+<img src="docs/images/dark.png" alt="A PDF in Dark mode, with its contents in the sidebar and a photo in its original colors">
+
 - No account, no telemetry, no AI. Skra itself makes no network requests.
 - Your PDFs stay ordinary files where you left them. Highlights and notes are saved as standard PDF annotations.
 
@@ -27,6 +29,12 @@ A free, native PDF reader for macOS. It opens fast and stays out of the way, wit
 - Export of notes to Markdown or plain text.
 - A page organizer to reorder, rotate, delete, extract and merge pages.
 - Compressed copies with a choice of quality.
+
+| Split view, in Sepia | Command palette, in Light |
+|---|---|
+| <img src="docs/images/split.png" alt="Two parts of the same PDF side by side, with highlights"> | <img src="docs/images/palette.png" alt="The command palette open over a PDF, listing actions and their shortcuts"> |
+
+<sub>The photo in the screenshots is *Earthrise* by Bill Anders, NASA (public domain).</sub>
 
 ## Install
 
