@@ -80,4 +80,22 @@ struct PageArrangementTests {
         let link = try #require(saved.page(at: 1)?.annotations.first)
         #expect(link.destination?.page.map(saved.index(for:)) == 0)
     }
+
+    @Test("A document that pages came from lasts as long as the one they moved to")
+    func keepingSources() {
+        weak var source: PDFDocument?
+        weak var target: PDFDocument?
+        autoreleasepool {
+            let document = PDFDocument()
+            autoreleasepool {
+                let other = PDFDocument()
+                source = other
+                document.keepAlive([other, document])
+            }
+            target = document
+            #expect(source != nil)
+        }
+        #expect(source == nil)
+        #expect(target == nil)
+    }
 }

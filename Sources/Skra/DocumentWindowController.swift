@@ -64,8 +64,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var hasReplacedPages: Bool = false
     private var textRecognitionTask: Task<Void, Never>?
     private(set) var organizer: PageOrganizerModel?
-    /// PDFs that pages were inserted from, which PDFKit still reads those pages from.
-    private var insertedDocuments: [PDFDocument] = []
     private var diskRevision: FileRevision?
     private var fileBookmark: Data?
 
@@ -2363,6 +2361,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 ReplacementPage(index: replacement.index, page: $0, owner: pdfDocument)
             }
         }
+        pdfDocument.keepAlive(replacements.map(\.owner))
         updateCropBoxes {
             for replacement in replacements {
                 pdfDocument.replacePage(at: replacement.index, with: replacement.page)
@@ -2458,7 +2457,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             let position = pdfView.captureTopLeftScrollPosition()
             annotations.hideSelectionBar()
             window?.undoManager?.removeAllActions()
-            insertedDocuments += imports
+            pdfDocument.keepAlive(imports)
             isRestoringState = true
             try pdfDocument.apply(arrangement, imports: imports)
             pdfView.layoutDocumentView()
