@@ -108,7 +108,7 @@ final class SkraPDFView: PDFView {
     private var hasActiveFilters: Bool = false
     private var isManagedNavigation: Bool = false
 
-    private let photoOverlayView = PhotoPreservationOverlayView()
+    let photoOverlayView = PhotoOverlayView()
     private weak var observedClipView: NSClipView?
     private weak var filteredScrollView: NSScrollView?
 
@@ -194,9 +194,7 @@ final class SkraPDFView: PDFView {
             reapplyScrollViewFilters()
         }
         ensurePhotoOverlayAttached()
-        if photoOverlayView.isActive {
-            photoOverlayView.needsDisplay = true
-        }
+        photoOverlayView.update()
     }
 
     override func layoutDocumentView() {
@@ -236,10 +234,9 @@ final class SkraPDFView: PDFView {
 
         let shouldPreserve = (theme == .dark) && !isAlreadyDarkPage && preservePhotos
         photoOverlayView.isActive = shouldPreserve
-        photoOverlayView.isHidden = !shouldPreserve
         if shouldPreserve {
             ensurePhotoOverlayAttached()
-            photoOverlayView.needsDisplay = true
+            photoOverlayView.update()
         }
     }
 
@@ -268,14 +265,16 @@ final class SkraPDFView: PDFView {
         }
     }
 
+    override func annotationsChanged(on page: PDFPage) {
+        super.annotationsChanged(on: page)
+        photoOverlayView.invalidate(page)
+    }
+
     func refreshPhotoOverlay() {
         ensurePhotoOverlayAttached()
         let shouldPreserve = (activeTheme == .dark) && !isAlreadyDarkPage && preservePhotos
         photoOverlayView.isActive = shouldPreserve
-        photoOverlayView.isHidden = !shouldPreserve
-        if shouldPreserve {
-            photoOverlayView.needsDisplay = true
-        }
+        photoOverlayView.update()
     }
 
     func captureTopLeftScrollPosition() -> CapturedScrollPosition? {
@@ -678,92 +677,11 @@ final class SkraPDFView: PDFView {
                 photoOverlayView.frame = clipFrame
             }
         }
-        if photoOverlayView.isActive {
-            photoOverlayView.needsDisplay = true
-        }
+        photoOverlayView.update()
     }
 
     @objc private func handlePDFViewLayoutChange(_ notification: Notification) {
         ensurePhotoOverlayAttached()
-        if photoOverlayView.isActive {
-            photoOverlayView.needsDisplay = true
-        }
-    }
-}
-
-@MainActor
-private final class PhotoPreservationOverlayView: NSView {
-    weak var pdfView: SkraPDFView?
-    var isActive: Bool = false
-
-    override var isFlipped: Bool { false }
-    override var isOpaque: Bool { false }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard isActive,
-              let pdfView,
-              let document = pdfView.document,
-              let scanner = pdfView.pageImageScanner,
-              !pdfView.documentKey.isEmpty,
-              let cgContext = NSGraphicsContext.current?.cgContext
-        else {
-            return
-        }
-
-        cgContext.interpolationQuality = .high
-
-        for page in pdfView.visiblePages {
-            let pageIndex = document.index(for: page)
-            guard pageIndex != NSNotFound else { continue }
-
-            let cacheKey = PageCacheKey(
-                documentKey: pdfView.documentKey,
-                pageIndex: pageIndex
-            )
-            let pdfImageRects = scanner.photoRects(on: page, cacheKey: cacheKey)
-            guard !pdfImageRects.isEmpty else { continue }
-
-            guard let geometry = try? PDFPageRenderer.cropGeometry(for: page) else {
-                continue
-            }
-            let pageViewRect = convert(
-                pdfView.convert(geometry.cropBox, from: page),
-                from: pdfView
-            ).standardized
-
-            guard pageViewRect.width > 0, pageViewRect.height > 0 else {
-                continue
-            }
-
-            var cutoutRects: [CGRect] = []
-            cutoutRects.reserveCapacity(pdfImageRects.count)
-            for pdfRect in pdfImageRects {
-                let viewRect = pdfView.convert(pdfRect, from: page)
-                let overlayRect = convert(viewRect, from: pdfView)
-                    .standardized
-                    .intersection(pageViewRect)
-                let visibleCutout = overlayRect.intersection(dirtyRect)
-                if !overlayRect.isNull && !overlayRect.isEmpty
-                    && !visibleCutout.isNull && !visibleCutout.isEmpty
-                    && visibleCutout.width >= 1.0 && visibleCutout.height >= 1.0
-                {
-                    cutoutRects.append(overlayRect)
-                }
-            }
-            guard !cutoutRects.isEmpty else { continue }
-
-            PDFPageRenderer.drawCroppedPage(
-                page,
-                geometry: geometry,
-                in: cgContext,
-                targetRect: pageViewRect,
-                prefillWhite: true,
-                clipAndFillRects: cutoutRects
-            )
-        }
+        photoOverlayView.update()
     }
 }

@@ -1,5 +1,7 @@
 import CoreGraphics
 import CoreImage
+import CoreVideo
+import IOSurface
 import PDFKit
 
 public struct PDFPageCropGeometry: Equatable, Sendable {
@@ -158,6 +160,66 @@ public enum PDFPageRenderer {
             throw SkraError.renderFailed(reason: "Could not create the image")
         }
         return image
+    }
+
+    public struct PhotoImage: @unchecked Sendable {
+        /// Layers show this as it is, while a `CGImage` is first converted on the main thread.
+        public let surface: IOSurface
+        /// Where the image belongs on the page as displayed, from 0 to 1 with the origin at the bottom left.
+        public let region: CGRect
+    }
+
+    /// Draws only the parts of `page` inside `rects`, which are in page coordinates.
+    /// - Parameter pagePixelSize: the size in pixels at which the whole page is displayed.
+    public static func renderPhotos(of page: PDFPage, rects: [CGRect], pagePixelSize: CGSize) -> PhotoImage? {
+        guard let geometry = try? cropGeometry(for: page), let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return nil }
+        let pageRect = CGRect(origin: .zero, size: pagePixelSize)
+        let toPixels = geometry.transform
+            .concatenating(CGAffineTransform(translationX: -geometry.rotatedRect.minX, y: -geometry.rotatedRect.minY))
+            .concatenating(CGAffineTransform(
+                scaleX: pagePixelSize.width / geometry.rotatedRect.width,
+                y: pagePixelSize.height / geometry.rotatedRect.height
+            ))
+        let photos = rects.map { $0.applying(toPixels).standardized.intersection(pageRect) }
+            .filter { !$0.isNull && $0.width >= 1 && $0.height >= 1 }
+        guard let first = photos.first else { return nil }
+        let bounds = photos.dropFirst().reduce(first) { $0.union($1) }.integral
+
+        // shortcut: 16 megapixels per page, tile the image if photos look soft when zoomed in far.
+        let scale = min(1, sqrt(16_000_000 / (bounds.width * bounds.height)))
+        let width = max(1, Int(bounds.width * scale))
+        let height = max(1, Int(bounds.height * scale))
+        guard let surface = IOSurface(properties: [
+            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
+        ]) else { return nil }
+        if let profile = colorSpace.copyPropertyList() {
+            IOSurfaceSetValue(surface, kIOSurfaceColorSpace, profile)
+        }
+        surface.lock(options: [], seed: nil)
+        defer { surface.unlock(options: [], seed: nil) }
+        guard let context = CGContext(
+            data: surface.baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: surface.bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        ) else { return nil }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        drawCroppedPage(page, geometry: geometry, in: context, targetRect: pageRect, clipAndFillRects: photos)
+        // Form fields show what is typed in them, so leave them to the live page below.
+        for field in page.annotations where field.type == "Widget" {
+            context.clear(field.bounds.applying(toPixels))
+        }
+        return PhotoImage(surface: surface, region: CGRect(
+            x: bounds.minX / pagePixelSize.width, y: bounds.minY / pagePixelSize.height,
+            width: bounds.width / pagePixelSize.width, height: bounds.height / pagePixelSize.height
+        ))
     }
 
     private static func makeRenderedSRGBContext(
