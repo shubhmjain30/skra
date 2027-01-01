@@ -835,6 +835,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         annotateMenuItem.submenu = annotateMenu
         mainMenu.addItem(annotateMenuItem)
 
+        // Document Menu
+        let documentMenuItem = NSMenuItem()
+        let documentMenu = NSMenu(title: "Document")
+        documentMenu.addItem(paletteItem("Recognize Text on This Page", .recognizePage))
+        documentMenu.addItem(paletteItem("Recognize Text in Document", .recognizeDocument))
+        documentMenuItem.submenu = documentMenu
+        mainMenu.addItem(documentMenuItem)
+
         // Window Menu
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
@@ -1115,10 +1123,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         case #selector(runPaletteAction(_:)):
             menuItem.state = .off
-            if menuItem.representedObject as? CommandPaletteActionID == .closeSplit {
+            switch menuItem.representedObject as? CommandPaletteActionID {
+            case .closeSplit:
                 return controller?.splitPane.isOpen == true
+            case .recognizePage:
+                return controller?.isRecognizingText == false
+            case .recognizeDocument:
+                menuItem.title = controller?.isRecognizingText == true
+                    ? "Stop Recognizing Text" : "Recognize Text in Document"
+                return controller != nil
+            default:
+                return controller != nil
             }
-            return controller != nil
 
         case #selector(findNextInCurrentDocument(_:)),
              #selector(findPreviousInCurrentDocument(_:)):

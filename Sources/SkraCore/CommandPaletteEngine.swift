@@ -440,6 +440,10 @@ public enum CommandPaletteEngine {
             return ("Pin Region…", "⌃⌘P", ["figure", "table", "reference", "pane"])
         case .closeSplit:
             return ("Close Split View", nil, ["pane", "unpin"])
+        case .recognizePage:
+            return ("Recognize Text on This Page", nil, ["ocr", "scan", "searchable"])
+        case .recognizeDocument:
+            return ("Recognize Text in Document", nil, ["ocr", "scan", "searchable", "stop"])
         case .printDocument:
             return ("Print…", "⌘P", ["paper", "printer"])
         case .saveDocument:

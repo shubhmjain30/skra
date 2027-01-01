@@ -59,6 +59,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private var formEdits = FormEditTracker()
     private var hasOtherEdits: Bool = false
+    /// Set while pages here differ from the file, so background work must not read the file.
+    private var hasReplacedPages: Bool = false
+    private var textRecognitionTask: Task<Void, Never>?
     private var diskRevision: FileRevision?
     private var fileBookmark: Data?
 
@@ -1580,6 +1583,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .closeSplit:
             splitPane.close()
             return true
+        case .recognizePage:
+            recognizeText(onCurrentPageOnly: true)
+            return true
+        case .recognizeDocument:
+            recognizeText(onCurrentPageOnly: false)
+            return true
         case .saveDocument:
             saveDocument()
             return true
@@ -2130,6 +2139,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             diskRevision = FileRevision.current(of: fileURL)
             fileBookmark = try? fileURL.bookmarkData()
             markSaved()
+            hasReplacedPages = false
 
             let newFingerprint = try FileFingerprint.compute(for: fileURL)
             let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
@@ -2196,6 +2206,102 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         } catch {
             NSAlert.presentWarning(title: "Could Not Save PDF", message: error.localizedDescription)
             return false
+        }
+    }
+
+    // MARK: - Text Recognition
+
+    var isRecognizingText: Bool { textRecognitionTask != nil }
+
+    /// Makes scanned pages searchable. Calling it again while it runs stops it, keeping finished pages.
+    func recognizeText(onCurrentPageOnly: Bool) {
+        if let textRecognitionTask {
+            textRecognitionTask.cancel()
+            return
+        }
+        guard !pdfDocument.isLocked, pdfDocument.allowsDocumentChanges, let copy = makeUntrimmedCopy() else {
+            showTransientStatusBadge("This PDF does not allow changes")
+            NSSound.beep()
+            return
+        }
+        let source = BackgroundDocument(document: copy)
+        let indices = onCurrentPageOnly ? [currentPageIndex()] : Array(0..<pdfDocument.pageCount)
+
+        textRecognitionTask = Task { [weak self] in
+            var pages: [(index: Int, document: PDFDocument)] = []
+            var scanCount = 0
+            var failure: Error?
+            for (position, index) in indices.enumerated() where !Task.isCancelled {
+                self?.showPendingPrefixBadge("Recognizing text… \(position + 1) of \(indices.count)")
+                let result = await Task.detached(priority: .userInitiated) { () -> Result<Data?, Error>? in
+                    guard let page = source.document.page(at: index), TextRecognizer.needsText(page) else { return nil }
+                    return Result { try TextRecognizer.addText(to: page) }
+                }.value
+                guard let result else { continue }
+                scanCount += 1
+                switch result {
+                case .success(let data):
+                    if let data, let document = PDFDocument(data: data) { pages.append((index, document)) }
+                case .failure(let error):
+                    failure = error
+                }
+            }
+            guard let self, !self.isClosing else { return }
+            self.textRecognitionTask = nil
+            self.clearPendingPrefixBadgeIfNeeded()
+            if !pages.isEmpty {
+                self.annotations.forgetUndoHistory()
+                self.replacePages(pages.compactMap { entry in
+                    entry.document.page(at: 0).map { ReplacementPage(index: entry.index, page: $0, owner: entry.document) }
+                })
+                self.showTransientStatusBadge("Text added to \(pages.count) page\(pages.count == 1 ? "" : "s")")
+            } else if let failure {
+                NSAlert.presentWarning(title: "Could Not Recognize Text", message: failure.localizedDescription)
+            } else if !Task.isCancelled {
+                self.showTransientStatusBadge(scanCount == 0 ? "No scanned pages to recognize" : "No text found")
+            }
+        }
+    }
+
+    private struct ReplacementPage {
+        let index: Int
+        let page: PDFPage
+        /// PDFKit cannot draw a page after the document it came from is gone.
+        let owner: PDFDocument
+    }
+
+    private func replacePages(_ replacements: [ReplacementPage]) {
+        let previous = replacements.compactMap { replacement in
+            pdfDocument.page(at: replacement.index).map {
+                ReplacementPage(index: replacement.index, page: $0, owner: pdfDocument)
+            }
+        }
+        updateCropBoxes {
+            for replacement in replacements {
+                pdfDocument.replacePage(at: replacement.index, with: replacement.page)
+            }
+        }
+        window?.undoManager?.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated { target.replacePages(previous) }
+        }
+        window?.undoManager?.setActionName("Recognize Text")
+
+        hasReplacedPages = true
+        markEdited()
+        pageContentDidChange()
+    }
+
+    /// Reloads everything derived from the pages after they were replaced or rearranged.
+    private func pageContentDidChange() {
+        cachedPageTexts = nil
+        pageTextsGeneration &+= 1
+        progressIndex.invalidate()
+        pageImageScanner.clearCache(forDocumentKey: fingerprint)
+        reloadDocumentMetadata(reloadThumbnailDocument: true)
+        updateProgressSnapshot()
+        splitPane.reload(style: referencePaneStyle)
+        if searchModel.isVisible && !searchModel.queryText.isEmpty {
+            scheduleSearch()
         }
     }
 
@@ -2391,7 +2497,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     }
 
     private func makeUnlockedCopy() -> BackgroundDocument? {
-        guard pdfDocument.isEncrypted, !pdfDocument.isLocked,
+        guard pdfDocument.isEncrypted || hasReplacedPages, !pdfDocument.isLocked,
               let copy = pdfDocument.copy() as? PDFDocument
         else {
             return nil
@@ -2642,6 +2748,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         searchTask = nil
         marginCropTask?.cancel()
         marginCropTask = nil
+        textRecognitionTask?.cancel()
+        textRecognitionTask = nil
         statusBadgeTask?.cancel()
         statusBadgeTask = nil
         commandPaletteController.close()

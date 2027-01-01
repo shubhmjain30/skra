@@ -436,6 +436,8 @@ public enum CommandPaletteActionID: String, Codable, CaseIterable, Equatable, Se
     case splitStacked = "split_stacked"
     case pinRegion = "pin_region"
     case closeSplit = "close_split"
+    case recognizePage = "recognize_page"
+    case recognizeDocument = "recognize_document"
     case saveDocument = "save_document"
     case printDocument = "print_document"
     case openFile = "open_file"

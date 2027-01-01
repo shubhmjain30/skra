@@ -64,6 +64,8 @@ struct CommandPaletteEngineTests {
             (.splitStacked, "Split View Stacked", "⌥⌘\\", "⌥⌘\\"),
             (.pinRegion, "Pin Region…", "⌃⌘P", "⌃⌘P"),
             (.closeSplit, "Close Split View", nil, nil),
+            (.recognizePage, "Recognize Text on This Page", nil, nil),
+            (.recognizeDocument, "Recognize Text in Document", nil, nil),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.printDocument, "Print…", "⌘P", "⌘P"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),

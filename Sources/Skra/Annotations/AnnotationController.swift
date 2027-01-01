@@ -271,6 +271,11 @@ final class AnnotationController: NSObject {
         changed(placements.map(\.page))
     }
 
+    /// Forgets earlier changes, which refer to pages that are about to be replaced.
+    func forgetUndoHistory() {
+        pdfView.window?.undoManager?.removeAllActions(withTarget: self)
+    }
+
     private func registerUndo(_ actionName: String, _ undo: @escaping @MainActor (AnnotationController) -> Void) {
         guard let undoManager = pdfView.window?.undoManager else { return }
         undoManager.registerUndo(withTarget: self) { target in
