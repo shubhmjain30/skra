@@ -74,7 +74,19 @@ public enum TextRecognizer {
     }
 }
 
+private nonisolated(unsafe) var sourceDocumentsKey: UInt8 = 0
+
 public extension PDFDocument {
+    /// Keeps the documents that pages were moved here from for as long as this one. PDFKit still
+    /// reads the pages from them, even for a second or so after the window closes, and can crash
+    /// without them.
+    func keepAlive(_ sources: [PDFDocument]) {
+        let kept = objc_getAssociatedObject(self, &sourceDocumentsKey) as? [PDFDocument] ?? []
+        objc_setAssociatedObject(
+            self, &sourceDocumentsKey, kept + sources.filter { $0 !== self }, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
+    }
+
     /// Swaps in `newPage`, keeping the old page's annotations, and pointing outline entries and
     /// links at the new one. Returns the page that was replaced.
     @discardableResult
