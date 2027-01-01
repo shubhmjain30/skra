@@ -114,8 +114,10 @@ final class CommandPalettePanelController: NSObject, NSWindowDelegate {
         relativeTo parentWindow: NSWindow?,
         items: [CommandPaletteItem],
         pageCount: Int,
-        initialQuery: String = ""
+        initialQuery: String = "",
+        appearance: NSAppearance? = nil
     ) {
+        panel.appearance = appearance
         model.configure(items: items, pageCount: pageCount, initialQuery: initialQuery)
 
         let panelWidth: CGFloat = 560
@@ -284,7 +286,7 @@ struct CommandPaletteView: View {
                 Spacer()
                 Text("↑↓ Navigate  ↵ Run  Esc Close")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -363,7 +365,7 @@ struct CommandPaletteView: View {
                 .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 3))
             Text(label)
                 .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
     }
 

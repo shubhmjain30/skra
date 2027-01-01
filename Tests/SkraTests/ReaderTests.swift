@@ -112,4 +112,25 @@ extension AppTests {
             }
         }
     }
+
+    @Test("The command palette matches the page, whatever the Mac's appearance")
+    func paletteMatchesPage() async throws {
+        let fixture = try DocumentFixture()
+        let controller = try await fixture.openOnScreen()
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        defer {
+            NSApp.appearance = nil
+            controller.close()
+        }
+        for theme in [ColorTheme.light, .dark] {
+            let before = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
+            controller.setThemeOverride(theme)
+            controller.openCommandPalette()
+            let palette = try #require(NSApp.windows.first {
+                $0.isVisible && !before.contains(ObjectIdentifier($0)) && $0 is NSPanel
+            })
+            #expect(palette.effectiveAppearance.name == (theme == .dark ? .darkAqua : .aqua))
+            palette.orderOut(nil)
+        }
+    }
 }
