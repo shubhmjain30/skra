@@ -72,6 +72,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     private var originalCropBoxes: [Int: CGRect] = [:]
     private var detectedDarkPageCache: [Int: Bool] = [:]
     private var darkPageTask: Task<Void, Never>?
+    /// Runs while the window is being built, so that launch does not have to wait for it.
+    private var firstDarkPageCheck: DarkPageCheck?
     private var activeTrackedMenus = Set<ObjectIdentifier>()
     private var hadSavedPosition: Bool = false
     private var hasCompletedInitialRestore: Bool = false
@@ -166,6 +168,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
         if !initialState.pointY.isFinite {
             initialState.pointY = Double(firstPageTopLeft.y)
+        }
+
+        if (initialState.themeOverride ?? preferences.defaultTheme) == .dark, initialState.darkPageOverride == nil,
+           let page = loadedDocument.page(at: initialState.pageIndex)
+        {
+            firstDarkPageCheck = DarkPageCheck(page: page, document: loadedDocument, engine: colorThemeEngine)
         }
 
         let nowMillis = Int64(Date().timeIntervalSince1970 * 1000)
@@ -662,6 +670,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
                 guard let self, !self.isClosing else { return }
                 self.isRestoringState = false
                 self.countWords()
+                if self.effectiveTheme == .dark {
+                    self.detectDarkPagesNearby()
+                }
                 self.trackVisibleFormFields()
                 self.pdfView.refreshPhotoOverlay()
                 self.restoreFocusToPDFView()
@@ -2088,7 +2099,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         let theme = effectiveTheme
         overlayModel.effectiveTheme = theme
 
-        let isDarkPage = resolveIsAlreadyDarkPage(for: currentPageIndex())
+        // Until the saved position is restored, the view is still on the first page.
+        let isDarkPage = resolveIsAlreadyDarkPage(
+            for: hasCompletedInitialRestore ? currentPageIndex() : readingState.pageIndex
+        )
         pdfView.applyTheme(
             theme,
             isAlreadyDarkPage: isDarkPage,
@@ -2120,7 +2134,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         guard let page = pdfDocument.page(at: pageIndex) else {
             return false
         }
-        let detected = (try? colorThemeEngine.isDarkPage(page)) ?? false
+        let detected: Bool
+        if let check = firstDarkPageCheck, check.page === page {
+            detected = check.wait()
+        } else {
+            detected = (try? colorThemeEngine.isDarkPage(page)) ?? false
+        }
+        firstDarkPageCheck = nil
         detectedDarkPageCache[pageIndex] = detected
         return detected
     }
@@ -2365,6 +2385,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         pageImageScanner.clearCache(forDocumentKey: fingerprint)
         reloadDocumentMetadata(reloadThumbnailDocument: true)
         updateProgressSnapshot()
+        if effectiveTheme == .dark {
+            detectDarkPagesNearby()
+        }
         splitPane.reload(style: referencePaneStyle)
         if searchModel.isVisible && !searchModel.queryText.isEmpty {
             scheduleSearch()
@@ -2755,8 +2778,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         updateProgressSnapshot()
         syncSidebarCurrentPage()
         refreshBookmarkState()
-        if effectiveTheme == .dark && readingState.darkPageOverride == nil {
-            if isRestoringState || detectedDarkPageCache[currentPageIndex()] != nil {
+        // Whatever moves the view while restoring applies the theme itself once it is done.
+        if !isRestoringState, effectiveTheme == .dark, readingState.darkPageOverride == nil {
+            if detectedDarkPageCache[currentPageIndex()] != nil {
                 applyCurrentTheme()
             }
             detectDarkPagesNearby()
@@ -3076,5 +3100,25 @@ private final class HoverTrackingContainerView: NSView {
     override func mouseExited(with event: NSEvent) {
         onMouseExited?()
         super.mouseExited(with: event)
+    }
+}
+
+private final class DarkPageCheck: @unchecked Sendable {
+    let page: PDFPage
+    private let document: PDFDocument
+    private let done = DispatchGroup()
+    private var isDark = false
+
+    init(page: PDFPage, document: PDFDocument, engine: ColorThemeEngine) {
+        self.page = page
+        self.document = document
+        DispatchQueue.global(qos: .userInteractive).async(group: done) { [self] in
+            isDark = (try? engine.isDarkPage(self.page)) ?? false
+        }
+    }
+
+    func wait() -> Bool {
+        done.wait()
+        return isDark
     }
 }

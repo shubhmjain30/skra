@@ -108,6 +108,40 @@ extension AppTests {
         controller.close()
     }
 
+    @Test("In Dark mode, white pages are inverted and already dark pages are not")
+    func darkPages() async throws {
+        let fixture = try DocumentFixture()
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try #require(CGContext(fixture.fileURL as CFURL, mediaBox: &box, nil))
+        for gray in [1.0, 1, 1, 1, 0.05] {
+            context.beginPDFPage(nil)
+            context.setFillColor(gray: gray, alpha: 1)
+            context.fill(box)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let controller = try await fixture.openOnScreen()
+        controller.executePaletteAction(.themeDark)
+        let view = try pdfView(of: controller)
+        func isInverted() -> Bool { view.internalScrollView?.contentFilters.isEmpty == false }
+        #expect(isInverted())
+        view.go(to: try #require(view.document?.page(at: 4)))
+        try await waitUntil { !isInverted() }
+        view.go(to: try #require(view.document?.page(at: 0)))
+        try await waitUntil(isInverted)
+        controller.flushReadingStateSync()
+        view.go(to: try #require(view.document?.page(at: 4)))
+        try await waitUntil { !isInverted() }
+        controller.flushReadingStateSync()
+        controller.close()
+
+        // Reopening on the dark page must get it right at once.
+        let reopened = try await fixture.openOnScreen()
+        let reopenedView = try pdfView(of: reopened)
+        #expect(reopenedView.internalScrollView?.contentFilters.isEmpty == true)
+        reopened.close()
+    }
+
     @Test("The time left appears shortly after opening")
     func timeLeft() async throws {
         let fixture = try DocumentFixture(pages: ["one two three", "four five", "six seven"])
