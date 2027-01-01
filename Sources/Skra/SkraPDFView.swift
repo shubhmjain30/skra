@@ -285,8 +285,16 @@ final class SkraPDFView: PDFView {
             ? CGPoint(x: bounds.minX, y: bounds.minY)
             : CGPoint(x: bounds.minX, y: bounds.maxY)
 
-        guard let page = page(for: topLeft, nearest: true) ?? currentPage else {
+        guard var page = page(for: topLeft, nearest: true) ?? currentPage else {
             return nil
+        }
+
+        // In the gap below a page, the reader has moved on to the next one.
+        let frame = convert(page.bounds(for: displayBox), from: page)
+        if isFlipped ? topLeft.y > frame.maxY : topLeft.y < frame.minY {
+            let gap = (pageBreakMargins.top + pageBreakMargins.bottom) * scaleFactor + 1
+            let pastGap = CGPoint(x: topLeft.x, y: isFlipped ? frame.maxY + gap : frame.minY - gap)
+            page = self.page(for: pastGap, nearest: true) ?? page
         }
 
         let pageIndex = document.index(for: page)

@@ -67,4 +67,25 @@ extension AppTests {
         #expect(hasInk)
         controller.close()
     }
+
+    @Test("Stopping in the gap above a page remembers that page")
+    func positionInPageGap() async throws {
+        let fixture = try DocumentFixture(pages: ["a", "b", "c", "d", "e"])
+        let controller = try await fixture.openOnScreen()
+        let view = try pdfView(of: controller)
+        let clip = try #require(view.internalScrollView?.contentView)
+        let target = try #require(view.document?.page(at: 3))
+        view.go(to: target)
+        // Put the top of the window in the gap, nearer to the page before.
+        let gap = view.pageBreakMargins.top + view.pageBreakMargins.bottom
+        let edge = CGPoint(x: 0, y: target.bounds(for: .cropBox).maxY + gap * 0.8)
+        func distance() -> CGFloat {
+            let top = CGPoint(x: 0, y: view.isFlipped ? view.bounds.minY : view.bounds.maxY)
+            return clip.convert(view.convert(edge, from: target), from: view).y - clip.convert(top, from: view).y
+        }
+        clip.scroll(to: CGPoint(x: clip.bounds.minX, y: clip.bounds.minY + distance()))
+        #expect(abs(distance()) <= 1)
+        #expect(view.captureTopLeftScrollPosition()?.pageIndex == 3)
+        controller.close()
+    }
 }
