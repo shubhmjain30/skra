@@ -70,6 +70,7 @@ struct CommandPaletteEngineTests {
             (.compressScreen, "Save Compressed Copy: Screen…", nil, nil),
             (.compressBalanced, "Save Compressed Copy: Balanced…", nil, nil),
             (.compressPrint, "Save Compressed Copy: Print…", nil, nil),
+            (.openLibrary, "Library…", "⇧⌘L", "⇧⌘L"),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.printDocument, "Print…", "⌘P", "⌘P"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),

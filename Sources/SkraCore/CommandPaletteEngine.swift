@@ -452,6 +452,8 @@ public enum CommandPaletteEngine {
             return ("Save Compressed Copy: Balanced…", nil, ["smaller", "size", "reduce", "export"])
         case .compressPrint:
             return ("Save Compressed Copy: Print…", nil, ["smaller", "size", "reduce", "export"])
+        case .openLibrary:
+            return ("Library…", "⇧⌘L", ["folders", "shelf", "search all", "tags"])
         case .printDocument:
             return ("Print…", "⌘P", ["paper", "printer"])
         case .saveDocument:

@@ -1044,7 +1044,7 @@ public final class SQLiteStore: @unchecked Sendable {
         return try body(db)
     }
 
-    private static func withTransaction<T>(db: OpaquePointer, _ body: () throws -> T) throws -> T {
+    static func withTransaction<T>(db: OpaquePointer, _ body: () throws -> T) throws -> T {
         try execSQL("BEGIN IMMEDIATE;", db: db)
         do {
             let result = try body()
@@ -1056,7 +1056,7 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
-    private static func execSQL(_ sql: String, db: OpaquePointer) throws {
+    static func execSQL(_ sql: String, db: OpaquePointer) throws {
         var errMsgPtr: UnsafeMutablePointer<CChar>?
         let rc = sqlite3_exec(db, sql, nil, nil, &errMsgPtr)
         if rc != SQLITE_OK {
@@ -1074,7 +1074,7 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
-    private static func prepare(_ sql: String, db: OpaquePointer) throws -> OpaquePointer {
+    static func prepare(_ sql: String, db: OpaquePointer) throws -> OpaquePointer {
         var stmt: OpaquePointer?
         let rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nil)
         guard rc == SQLITE_OK, let prepared = stmt else {
@@ -1086,7 +1086,7 @@ public final class SQLiteStore: @unchecked Sendable {
         return prepared
     }
 
-    private static func stepDone(_ stmt: OpaquePointer, db: OpaquePointer) throws {
+    static func stepDone(_ stmt: OpaquePointer, db: OpaquePointer) throws {
         let rc = sqlite3_step(stmt)
         guard rc == SQLITE_DONE else {
             throw makeDatabaseError(db: db, code: rc)
@@ -1219,7 +1219,7 @@ public final class SQLiteStore: @unchecked Sendable {
         try stepDone(stmt, db: db)
     }
 
-    private static func bindText(_ stmt: OpaquePointer, index: Int32, value: String, db: OpaquePointer) throws {
+    static func bindText(_ stmt: OpaquePointer, index: Int32, value: String, db: OpaquePointer) throws {
         let utf8 = Array(value.utf8)
         let rc: Int32 = utf8.withUnsafeBufferPointer { buffer in
             if let base = buffer.baseAddress {
@@ -1235,14 +1235,14 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
-    private static func bindInt64(_ stmt: OpaquePointer, index: Int32, value: Int64, db: OpaquePointer) throws {
+    static func bindInt64(_ stmt: OpaquePointer, index: Int32, value: Int64, db: OpaquePointer) throws {
         let rc = sqlite3_bind_int64(stmt, index, value)
         guard rc == SQLITE_OK else {
             throw makeDatabaseError(db: db, code: rc)
         }
     }
 
-    private static func bindDouble(_ stmt: OpaquePointer, index: Int32, value: Double, db: OpaquePointer) throws {
+    static func bindDouble(_ stmt: OpaquePointer, index: Int32, value: Double, db: OpaquePointer) throws {
         let rc = sqlite3_bind_double(stmt, index, value)
         guard rc == SQLITE_OK else {
             throw makeDatabaseError(db: db, code: rc)
@@ -1256,7 +1256,7 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
-    private static func readOptionalText(_ stmt: OpaquePointer, column: Int32) -> String? {
+    static func readOptionalText(_ stmt: OpaquePointer, column: Int32) -> String? {
         guard sqlite3_column_type(stmt, column) != SQLITE_NULL,
               let rawPtr = sqlite3_column_text(stmt, column) else {
             return nil
@@ -1630,7 +1630,7 @@ public final class SQLiteStore: @unchecked Sendable {
         URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
-    private static func makeDatabaseError(db: OpaquePointer?, code: Int32) -> SkraError {
+    static func makeDatabaseError(db: OpaquePointer?, code: Int32) -> SkraError {
         let message: String
         if let db, let errMsg = sqlite3_errmsg(db) {
             message = String(cString: errMsg)

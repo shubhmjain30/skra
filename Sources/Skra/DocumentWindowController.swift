@@ -1089,6 +1089,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         }
     }
 
+    /// Goes to a page found by a library search, with its text highlighted.
+    func showSearchResult(pageIndex: Int, text: String) {
+        Task { [weak self] in
+            // A newly opened document first returns to where it was last read.
+            while let self, self.isRestoringState, !self.isClosing {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            guard let self, !self.isClosing else { return }
+            self.jumpToPage(pageIndex, recordHistory: true)
+            self.searchModel.isRegex = false
+            self.searchModel.isCaseSensitive = false
+            self.searchModel.queryText = text
+            self.openSearchBar()
+            self.searchSessionOrigin = self.currentNavigationLocation()
+            self.scheduleSearch()
+        }
+    }
+
     func dismissSearchBar() {
         searchTask?.cancel()
         searchTask = nil
@@ -1603,6 +1621,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             return false
         case .compressPrint:
             saveCompressedCopy(.print)
+            return false
+        case .openLibrary:
+            (NSApp.delegate as? AppDelegate)?.openLibrary(nil)
             return false
         case .saveDocument:
             saveDocument()

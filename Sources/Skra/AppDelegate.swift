@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var settingsWindow: NSWindow?
     private var settingsViewModel: SettingsViewModel?
 
+    private var libraryWindow: NSWindow?
+    private var libraryModel: LibraryViewModel?
+
     private var hasFinishedLaunching: Bool = false
     private var isRestoringSessionTabs: Bool = false
     private var pendingExternalURLs: [URL] = []
@@ -89,6 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         persistOpenTabsIfNotTerminating()
 
         NSApp.activate(ignoringOtherApps: true)
+
+        // Only people who have used the library need it kept up to date.
+        if FileManager.default.fileExists(atPath: Self.libraryDatabaseURL.path) {
+            loadLibrary()?.update()
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        libraryModel?.update()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -356,7 +368,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func activeDocumentController() -> DocumentWindowController? {
         // Commands must not reach a PDF hidden behind Settings, the launcher or a sheet.
         if let keyWindow = NSApp.keyWindow,
-           keyWindow === settingsWindow || keyWindow === continueReadingWindow || keyWindow.isSheet
+           keyWindow === settingsWindow || keyWindow === continueReadingWindow
+                || keyWindow === libraryWindow || keyWindow.isSheet
         {
             return nil
         }
@@ -410,6 +423,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.makeKeyAndOrderFront(nil)
 
         self.continueReadingWindow = window
+    }
+
+    private static var libraryDatabaseURL: URL {
+        defaultDatabaseURL().deletingLastPathComponent().appendingPathComponent("library.sqlite")
+    }
+
+    private func loadLibrary() -> LibraryViewModel? {
+        if let libraryModel { return libraryModel }
+        do {
+            let model = LibraryViewModel(
+                library: try LibraryStore(databaseURL: Self.libraryDatabaseURL), store: store
+            ) { [weak self] url, hit in
+                guard let controller = self?.openDocument(at: url), let hit else { return }
+                controller.showSearchResult(pageIndex: hit.pageIndex, text: hit.matchedText)
+            }
+            libraryModel = model
+            return model
+        } catch {
+            NSAlert.presentWarning(title: "Could Not Open Library", message: error.localizedDescription)
+            return nil
+        }
+    }
+
+    @objc func openLibrary(_ sender: Any?) {
+        guard let model = loadLibrary() else { return }
+        model.reload()
+        model.update()
+        if let libraryWindow {
+            libraryWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: LibraryView(model: model)))
+        window.title = "Library"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.setContentSize(NSSize(width: 720, height: 560))
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        libraryWindow = window
     }
 
     private func showSettingsWindow() {
@@ -520,6 +572,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         continueItem.keyEquivalentModifierMask = [.command, .shift]
         continueItem.target = self
         fileMenu.addItem(continueItem)
+
+        let libraryItem = NSMenuItem(title: "Library", action: #selector(openLibrary(_:)), keyEquivalent: "L")
+        libraryItem.keyEquivalentModifierMask = [.command, .shift]
+        libraryItem.target = self
+        fileMenu.addItem(libraryItem)
 
         fileMenu.addItem(.separator())
 
@@ -1107,6 +1164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(openDocumentPanel(_:)),
              #selector(newTabOpenDocument(_:)),
              #selector(showContinueReading(_:)),
+             #selector(openLibrary(_:)),
              #selector(openSettings(_:)):
             menuItem.state = .off
             return true

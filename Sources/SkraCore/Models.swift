@@ -442,6 +442,7 @@ public enum CommandPaletteActionID: String, Codable, CaseIterable, Equatable, Se
     case compressScreen = "compress_screen"
     case compressBalanced = "compress_balanced"
     case compressPrint = "compress_print"
+    case openLibrary = "open_library"
     case saveDocument = "save_document"
     case printDocument = "print_document"
     case openFile = "open_file"
