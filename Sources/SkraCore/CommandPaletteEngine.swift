@@ -444,6 +444,8 @@ public enum CommandPaletteEngine {
             return ("Recognize Text on This Page", nil, ["ocr", "scan", "searchable"])
         case .recognizeDocument:
             return ("Recognize Text in Document", nil, ["ocr", "scan", "searchable", "stop"])
+        case .organizePages:
+            return ("Organize Pages…", "⌃⌘O", ["reorder", "rotate", "delete", "merge", "extract", "insert"])
         case .printDocument:
             return ("Print…", "⌘P", ["paper", "printer"])
         case .saveDocument:

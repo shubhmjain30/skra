@@ -62,6 +62,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
     /// Set while pages here differ from the file, so background work must not read the file.
     private var hasReplacedPages: Bool = false
     private var textRecognitionTask: Task<Void, Never>?
+    private(set) var organizer: PageOrganizerModel?
+    /// PDFs that pages were inserted from, which PDFKit still reads those pages from.
+    private var insertedDocuments: [PDFDocument] = []
     private var diskRevision: FileRevision?
     private var fileBookmark: Data?
 
@@ -1589,6 +1592,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         case .recognizeDocument:
             recognizeText(onCurrentPageOnly: false)
             return true
+        case .organizePages:
+            openPageOrganizer()
+            return false
         case .saveDocument:
             saveDocument()
             return true
@@ -2302,6 +2308,126 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         splitPane.reload(style: referencePaneStyle)
         if searchModel.isVisible && !searchModel.queryText.isEmpty {
             scheduleSearch()
+        }
+    }
+
+    // MARK: - Page Organizer
+
+    func openPageOrganizer() {
+        guard organizer == nil, let window, pdfDocument.allowsDocumentAssembly, !isRecognizingText,
+              let copy = makeUntrimmedCopy()
+        else {
+            showTransientStatusBadge(isRecognizingText ? "Wait for text recognition to finish" : "This PDF does not allow changes")
+            NSSound.beep()
+            return
+        }
+        let model = PageOrganizerModel(copy: BackgroundDocument(document: copy))
+        organizer = model
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: PageOrganizerView(model: model)))
+        sheet.styleMask = [.titled, .resizable]
+        sheet.setContentSize(NSSize(
+            width: max(640, window.frame.width - 40), height: max(420, window.frame.height - 60)
+        ))
+        let close = { [weak self, weak window, weak sheet] in
+            self?.organizer = nil
+            if let sheet { window?.endSheet(sheet) }
+        }
+        model.onCancel = close
+        model.onSave = { [weak self] arrangement, imports in
+            guard let self, self.confirmDeletion(of: arrangement.deletedPageCount) else { return }
+            if self.savePages(arrangement, imports: imports) { close() }
+        }
+        model.onSaveCopy = { [weak self] arrangement, imports in
+            self?.saveCopyOfPages(arrangement, imports: imports)
+        }
+        window.beginSheet(sheet)
+    }
+
+    private func confirmDeletion(of count: Int) -> Bool {
+        guard count > 0 else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Delete \(count) page\(count == 1 ? "" : "s") from “\(fileURL.lastPathComponent)”?"
+        alert.informativeText = "Saving removes them from the file. This can’t be undone."
+        alert.addButton(withTitle: "Delete and Save").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return NSAlert.present(alert) == .alertFirstButtonReturn
+    }
+
+    /// Rearranges the pages and saves. The file is written first, so that if this fails the open
+    /// document still matches it.
+    func savePages(_ arrangement: PageArrangement, imports: [PDFDocument]) -> Bool {
+        commitFieldEditing()
+        followRenamedFile()
+        if hasUnsavedEdits || FileRevision.current(of: fileURL) != diskRevision {
+            // Settles conflicts with a newer file before anything is rearranged.
+            guard saveDocument(), FileRevision.current(of: fileURL) == diskRevision else { return false }
+        }
+        do {
+            guard let copy = makeUntrimmedCopy() else { return false }
+            try copy.apply(arrangement, imports: imports)
+            try SafePDFWriter.writeAtomically(document: copy, to: fileURL)
+            diskRevision = FileRevision.current(of: fileURL)
+
+            let wasTrimmed = readingState.marginCropEnabled
+            applyMarginCropInMemory(enabled: false)
+            let position = pdfView.captureTopLeftScrollPosition()
+            annotations.hideSelectionBar()
+            window?.undoManager?.removeAllActions()
+            insertedDocuments += imports
+            isRestoringState = true
+            try pdfDocument.apply(arrangement, imports: imports)
+            pdfView.layoutDocumentView()
+            isRestoringState = false
+
+            let newIndices = arrangement.newIndices
+            try store.movePages(fingerprint: fingerprint, newIndices: newIndices)
+            formEdits = FormEditTracker()
+            navigationHistory = try NavigationHistory()
+            detectedDarkPageCache.removeAll()
+            if let position {
+                goToClampedPage(
+                    pageIndex: newIndices[position.pageIndex] ?? position.pageIndex,
+                    pointX: position.pointX,
+                    pointY: position.pointY
+                )
+            }
+            guard saveDocument() else { return false }
+            applyMarginCropInMemory(enabled: wasTrimmed)
+            trackVisibleFormFields()
+            pageContentDidChange()
+            return true
+        } catch {
+            isRestoringState = false
+            NSAlert.presentWarning(title: "Could Not Save Pages", message: error.localizedDescription)
+            return false
+        }
+    }
+
+    private func saveCopyOfPages(_ arrangement: PageArrangement, imports: [PDFDocument]) {
+        chooseCopyLocation(suffix: "pages") { url in
+            guard let copy = self.makeUntrimmedCopy() else { return }
+            try copy.apply(arrangement, imports: imports)
+            try SafePDFWriter.writeAtomically(document: copy, to: url)
+        }
+    }
+
+    /// Asks where to save a new PDF, then runs `write`. This document's own file is refused.
+    @discardableResult
+    private func chooseCopyLocation(suffix: String, write: (URL) throws -> Void) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "\(fileURL.deletingPathExtension().lastPathComponent) \(suffix).pdf"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        do {
+            guard url.resolvingSymlinksInPath() != fileURL.resolvingSymlinksInPath() else {
+                throw SkraError.saveFailed(path: url.path, reason: "Choose a name other than the open PDF’s")
+            }
+            try write(url)
+            showTransientStatusBadge("Saved \(url.lastPathComponent)")
+            return url
+        } catch {
+            NSAlert.presentWarning(title: "Could Not Save PDF", message: error.localizedDescription)
+            return nil
         }
     }
 

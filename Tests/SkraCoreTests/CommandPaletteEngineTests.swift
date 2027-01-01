@@ -66,6 +66,7 @@ struct CommandPaletteEngineTests {
             (.closeSplit, "Close Split View", nil, nil),
             (.recognizePage, "Recognize Text on This Page", nil, nil),
             (.recognizeDocument, "Recognize Text in Document", nil, nil),
+            (.organizePages, "Organize Pages…", "⌃⌘O", "⌃⌘O"),
             (.saveDocument, "Save Document", "⌘S", "⌘S"),
             (.printDocument, "Print…", "⌘P", "⌘P"),
             (.openFile, "Open PDF…", "⌘O", "⌘O"),

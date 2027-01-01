@@ -731,6 +731,40 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
+    /// Moves bookmarks and jump marks to their pages' new positions, and drops those on deleted pages.
+    public func movePages(fingerprint: String, newIndices: [Int: Int]) throws {
+        try Self.validateNonBlank(fingerprint, field: "fingerprint")
+
+        try withLock { db in
+            try Self.withTransaction(db: db) {
+                for table in ["bookmarks", "jump_marks"] {
+                    var rows: [(id: Int64, pageIndex: Int)] = []
+                    let select = try Self.prepare(
+                        "SELECT rowid, page_index FROM \(table) WHERE fingerprint = ?1;", db: db
+                    )
+                    defer { sqlite3_finalize(select) }
+                    try Self.bindText(select, index: 1, value: fingerprint, db: db)
+                    while sqlite3_step(select) == SQLITE_ROW {
+                        rows.append((sqlite3_column_int64(select, 0), Int(sqlite3_column_int64(select, 1))))
+                    }
+                    for row in rows {
+                        let newIndex = newIndices[row.pageIndex]
+                        let sql = newIndex == nil
+                            ? "DELETE FROM \(table) WHERE rowid = ?1;"
+                            : "UPDATE \(table) SET page_index = ?2 WHERE rowid = ?1;"
+                        let change = try Self.prepare(sql, db: db)
+                        defer { sqlite3_finalize(change) }
+                        try Self.bindInt64(change, index: 1, value: row.id, db: db)
+                        if let newIndex {
+                            try Self.bindInt64(change, index: 2, value: Int64(newIndex), db: db)
+                        }
+                        try Self.stepDone(change, db: db)
+                    }
+                }
+            }
+        }
+    }
+
     public func savePreferences(_ prefs: AppPreferences) throws {
         guard (50...1000).contains(prefs.wordsPerMinute) else {
             throw SkraError.invalidInput(

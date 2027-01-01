@@ -354,9 +354,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func activeDocumentController() -> DocumentWindowController? {
-        // Commands must not reach a PDF hidden behind Settings or the launcher.
+        // Commands must not reach a PDF hidden behind Settings, the launcher or a sheet.
         if let keyWindow = NSApp.keyWindow,
-           keyWindow === settingsWindow || keyWindow === continueReadingWindow
+           keyWindow === settingsWindow || keyWindow === continueReadingWindow || keyWindow.isSheet
         {
             return nil
         }
@@ -838,6 +838,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Document Menu
         let documentMenuItem = NSMenuItem()
         let documentMenu = NSMenu(title: "Document")
+        documentMenu.addItem(paletteItem("Organize Pages…", .organizePages, "o", [.command, .control]))
+        documentMenu.addItem(.separator())
         documentMenu.addItem(paletteItem("Recognize Text on This Page", .recognizePage))
         documentMenu.addItem(paletteItem("Recognize Text in Document", .recognizeDocument))
         documentMenuItem.submenu = documentMenu
