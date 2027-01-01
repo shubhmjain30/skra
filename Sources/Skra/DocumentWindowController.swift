@@ -71,6 +71,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
 
     private var originalCropBoxes: [Int: CGRect] = [:]
     private var detectedDarkPageCache: [Int: Bool] = [:]
+    private var darkPageTask: Task<Void, Never>?
     private var activeTrackedMenus = Set<ObjectIdentifier>()
     private var hadSavedPosition: Bool = false
     private var hasCompletedInitialRestore: Bool = false
@@ -2124,6 +2125,33 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         return detected
     }
 
+    /// Checks the current page and the ones around it in the background, so that turning to an
+    /// already dark page is smooth and does not invert it first.
+    private func detectDarkPagesNearby() {
+        darkPageTask?.cancel()
+        let current = currentPageIndex()
+        let unknown = [current, current + 1, current - 1, current + 2].filter {
+            $0 >= 0 && $0 < pdfDocument.pageCount && detectedDarkPageCache[$0] == nil
+        }
+        guard !unknown.isEmpty else { return }
+        let source = BackgroundDocument(document: pdfDocument)
+        let engine = colorThemeEngine
+        let generation = pageTextsGeneration
+        darkPageTask = Task { [weak self] in
+            for index in unknown {
+                let work = Task.detached(priority: .userInitiated) {
+                    source.document.page(at: index).flatMap { try? engine.isDarkPage($0) } ?? false
+                }
+                let isDark = await work.value
+                guard let self, !Task.isCancelled, generation == self.pageTextsGeneration else { return }
+                self.detectedDarkPageCache[index] = isDark
+                if index == self.currentPageIndex(), self.effectiveTheme == .dark {
+                    self.applyCurrentTheme()
+                }
+            }
+        }
+    }
+
     // MARK: - Save & Fingerprint Migration
 
     @discardableResult
@@ -2728,7 +2756,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
         syncSidebarCurrentPage()
         refreshBookmarkState()
         if effectiveTheme == .dark && readingState.darkPageOverride == nil {
-            applyCurrentTheme()
+            if isRestoringState || detectedDarkPageCache[currentPageIndex()] != nil {
+                applyCurrentTheme()
+            }
+            detectDarkPagesNearby()
         }
         pdfView.refreshPhotoOverlay()
         scheduleDebouncedSave()
