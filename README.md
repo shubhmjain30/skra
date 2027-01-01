@@ -1,3 +1,5 @@
+<img src="Resources/icon.png" width="128" alt="Skra app icon">
+
 # Skra
 
 A free, native PDF reader for macOS. It opens fast and stays out of the way, with deeper tools a shortcut away when you want them.
