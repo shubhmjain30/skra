@@ -1,4 +1,4 @@
-// Draws Resources/AppIcon.icns. Run from the project root: swift scripts/make_icon.swift
+// Draws Resources/AppIcon.icns and Resources/icon.png. Run from the project root: swift scripts/make_icon.swift
 import AppKit
 
 func drawIcon(pixels: Int) -> Data {
@@ -16,43 +16,25 @@ func drawIcon(pixels: Int) -> Data {
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1
         )
     }
-    func fill(_ hex: Int, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
-        color(hex).setFill()
-        NSRect(x: x, y: y, width: width, height: height).fill()
-    }
-    let light = 0xFBF6EA, dark = 0x232328
 
-    NSGradient(starting: color(0xD9B679), ending: color(0xB98F4E))!.draw(
+    NSGradient(starting: color(0x3A4254), ending: color(0x0E1119))!.draw(
         in: NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185),
         angle: -90
     )
 
-    // A page that is light on one side and dark on the other, with lines of text that swap color.
-    // At 16 pixels there is no room for lines, and the edges have to fall on whole pixels.
-    let tiny = pixels < 32
-    let page = tiny ? NSRect(x: 256, y: 192, width: 512, height: 640) : NSRect(x: 296, y: 232, width: 432, height: 560)
-    NSGraphicsContext.saveGraphicsState()
-    NSBezierPath(roundedRect: page, xRadius: 36, yRadius: 36).addClip()
-    fill(light, page.minX, page.minY, 512 - page.minX, page.height)
-    fill(dark, 512, page.minY, page.maxX - 512, page.height)
-    NSGraphicsContext.restoreGraphicsState()
-    // Three lines blur together below 64 pixels, so small sizes get two thicker ones.
-    let lines: [(y: CGFloat, height: CGFloat, end: CGFloat)] =
-        tiny ? [] : pixels < 64 ? [(480, 64, 664), (352, 64, 664)] : [(544, 40, 664), (444, 40, 664), (344, 40, 584)]
-    for line in lines {
-        fill(dark, 360, line.y, 152, line.height)
-        fill(light, 512, line.y, line.end - 512, line.height)
+    // Fanned parchment pages, back to front. Three blur together below 64 pixels, so small sizes get two.
+    let small = pixels < 64
+    let pages: [(angle: CGFloat, opacity: CGFloat)] = small ? [(18, 0.5), (-10, 1)] : [(26, 0.28), (8, 0.55), (-10, 1)]
+    for page in pages {
+        NSGraphicsContext.saveGraphicsState()
+        let fan = NSAffineTransform()
+        fan.translateX(by: small ? 554 : 568, yBy: 296)
+        fan.rotate(byDegrees: page.angle)
+        fan.concat()
+        color(0xFBF0D9).withAlphaComponent(page.opacity).setFill()
+        NSBezierPath(roundedRect: NSRect(x: -165, y: 0, width: 330, height: 480), xRadius: 46, yRadius: 46).fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
-
-    let mark = tiny ? NSRect(x: 576, y: 576, width: 128, height: 256) : NSRect(x: 596, y: 632, width: 72, height: 160)
-    let bookmark = NSBezierPath()
-    bookmark.move(to: NSPoint(x: mark.minX, y: mark.maxY))
-    bookmark.line(to: NSPoint(x: mark.maxX, y: mark.maxY))
-    bookmark.line(to: NSPoint(x: mark.maxX, y: mark.minY))
-    if !tiny { bookmark.line(to: NSPoint(x: mark.midX, y: mark.minY + 32)) }
-    bookmark.line(to: NSPoint(x: mark.minX, y: mark.minY))
-    color(0xFFD640).setFill()
-    bookmark.fill()
     return rep.representation(using: .png, properties: [:])!
 }
 
@@ -63,6 +45,7 @@ for size in [16, 32, 128, 256, 512] {
     try drawIcon(pixels: size).write(to: iconset.appendingPathComponent("icon_\(size)x\(size).png"))
     try drawIcon(pixels: size * 2).write(to: iconset.appendingPathComponent("icon_\(size)x\(size)@2x.png"))
 }
+try drawIcon(pixels: 256).write(to: URL(fileURLWithPath: "Resources/icon.png"))
 let iconutil = try Process.run(
     URL(fileURLWithPath: "/usr/bin/iconutil"),
     arguments: ["-c", "icns", iconset.path, "-o", "Resources/AppIcon.icns"]
