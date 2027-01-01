@@ -47,7 +47,7 @@ You need Swift 6, which comes with Xcode 16 or its Command Line Tools (`xcode-se
 open build/Skra.app
 ```
 
-Run the tests with `swift test`. They briefly open windows on your screen.
+Run the tests with `swift test`. They briefly open windows on your screen. On Xcode 26, run `swift test --filter SkraCoreTests` and `swift test --filter SkraTests` separately.
 
 ## Shortcuts
 
