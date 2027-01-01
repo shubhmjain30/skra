@@ -19,7 +19,7 @@ Skra is a free, native macOS PDF reader built to match Apple Preview's startup s
 - **PDF engine:** Apple `PDFKit` (built-in rendering, forms, outlines, and standard annotations with zero external runtime binaries).
 - **Color themes:** Core Image and Metal (`CIColorKernel`) single-pass GPU shaders.
 - **Local OCR (v2):** Apple `Vision` (`VNRecognizeTextRequest`), offline on Apple Silicon.
-- **Local state and index:** SQLite (via `GRDB.swift`) stored in `~/Library/Application Support/Skra/`.
+- **Local state and index:** SQLite (the copy built into macOS) stored in `~/Library/Application Support/Skra/`.
 
 ### Design principles
 - **Quiet by default:** Minimal auto-hiding top bar, sidebars closed until toggled, annotation controls appear only when text is selected.
@@ -179,4 +179,4 @@ CREATE VIRTUAL TABLE fts_pages USING fts5(
 - **Cold launch:** Under 300ms to first painted page on Apple Silicon.
 - **Scrolling and zoom:** Steady 60/120 FPS (ProMotion) on 500+ page documents, including with Dark or Sepia Metal shaders enabled.
 - **File safety:** Atomic writes on every save, with original page `cropBox` geometry verified intact before writing.
-- **App size:** Final `.app` bundle under 15 MB with zero external runtime dependencies beyond statically linked GRDB/SQLite.
+- **App size:** Final `.app` bundle under 15 MB with zero external runtime dependencies.
