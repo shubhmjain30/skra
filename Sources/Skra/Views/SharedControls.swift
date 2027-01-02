@@ -57,7 +57,6 @@ struct KeyHandlingTextField: NSViewRepresentable {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = NSFont.systemFont(ofSize: fontSize)
-        field.placeholderString = placeholder
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.delegate = context.coordinator
@@ -72,8 +71,12 @@ struct KeyHandlingTextField: NSViewRepresentable {
         if nsView.stringValue != text {
             nsView.stringValue = text
         }
-        if nsView.placeholderString != placeholder {
-            nsView.placeholderString = placeholder
+        if nsView.placeholderAttributedString?.string != placeholder {
+            // The default color is too faint when a black page shows through the bar.
+            nsView.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .font: NSFont.systemFont(ofSize: fontSize)
+            ])
         }
         if context.coordinator.lastFocusToken != focusRequestToken {
             context.coordinator.lastFocusToken = focusRequestToken

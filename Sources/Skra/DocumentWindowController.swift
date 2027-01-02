@@ -1461,7 +1461,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSSp
             relativeTo: window,
             items: items,
             pageCount: pdfDocument.pageCount,
-            initialQuery: initialQuery
+            initialQuery: initialQuery,
+            appearance: readerContainerView.appearance
         )
     }
 
