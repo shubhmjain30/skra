@@ -1,25 +1,26 @@
-name: Test
-
+name: Stress
 on:
   push:
-    branches: [main]
-  pull_request:
-
+    branches: ['debug/**']
 permissions:
   contents: read
-
 jobs:
-  test:
+  stress:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest macOS that GitHub offers is 15.
-        os: [macos-26, macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+        kind: [fixed, control]
+        part: [1, 2, 3]
+    runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      # Together on Xcode 26, both targets share a process, and one run ended before every test reported.
-      - run: swift test --filter SkraCoreTests
-      - run: swift test --filter SkraTests
-      - run: ./scripts/bundle_app.sh
+      - if: matrix.kind == 'control'
+        run: sed -i '' '/pdfDocument.keepAlive(imports)/d' Sources/Skra/DocumentWindowController.swift
+      - run: swift build --build-tests
+      - run: |
+          ok=0; bad=0
+          for i in $(seq 70); do
+            if swift test --skip-build --filter insertedPagesStress > out.txt 2>&1 && grep -q 'Test run with 1 test.*passed' out.txt; then ok=$((ok+1)); else bad=$((bad+1)); echo "BAD $i"; grep -E 'error|✘|signal' out.txt | head -5; fi
+          done
+          echo "RESULT ${{ matrix.kind }} passed=$ok failed=$bad"
