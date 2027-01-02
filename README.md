@@ -38,7 +38,7 @@ A free, native PDF reader for macOS. It opens fast and stays out of the way, wit
 
 ## Install
 
-Skra needs macOS 14 or later. It is built for Apple Silicon and Intel, but has only been tested on Apple Silicon.
+Skra needs macOS 14 or later. It is built for Apple Silicon and Intel. The tests run on macOS 15 and 26, but the app has only been used by hand on Apple Silicon.
 
 1. Download `Skra.dmg` from the [Releases page](../../releases) and drag Skra to Applications.
 2. Open Skra. macOS will say that it cannot verify the app. Dismiss the message.
